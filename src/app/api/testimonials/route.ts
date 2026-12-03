@@ -1,138 +1,87 @@
-export async function GET(request: Request) {
+import { type NextRequest, NextResponse } from "next/server"
+
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "")
+
+function adminAuthorization(request: NextRequest) {
+  const authorization = request.headers.get("authorization")
+  return authorization?.startsWith("Bearer ") && authorization.length > 7 ? authorization : null
+}
+
+function unauthorized() {
+  return NextResponse.json(
+    { success: false, message: "Administrator authentication is required." },
+    { status: 401 },
+  )
+}
+
+async function forwardResponse(response: Response) {
+  return new Response(await response.text(), {
+    status: response.status,
+    headers: {
+      "Content-Type": response.headers.get("Content-Type") || "application/json",
+    },
+  })
+}
+
+export async function GET(request: NextRequest) {
+  const admin = request.nextUrl.searchParams.get("admin") === "true"
+  const authorization = admin ? adminAuthorization(request) : null
+  if (admin && !authorization) return unauthorized()
+
+  const status = request.nextUrl.searchParams.get("status")
+  const endpoint = admin
+    ? `${API_BASE_URL}/api/admin/testimonials`
+    : `${API_BASE_URL}/api/testimonials${status ? `?status=${encodeURIComponent(status)}` : ""}`
+
   try {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL
-    
-    if (!apiUrl) {
-      throw new Error("NEXT_PUBLIC_API_URL is not defined")
-    }
-    
-    const { searchParams } = new URL(request.url)
-    const status = searchParams.get('status')
-    
-    const backendUrl = status 
-      ? `${apiUrl}/api/testimonials?status=${status}`
-      : `${apiUrl}/api/testimonials`
-    
-    const response = await fetch(backendUrl, {  // ✅ Fixed
+    const response = await fetch(endpoint, {
       headers: {
-        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(authorization ? { Authorization: authorization } : {}),
       },
       cache: "no-store",
     })
-    
-    if (!response.ok) {
-      throw new Error(`Backend returned ${response.status}: ${response.statusText}`)  // ✅ Fixed
-    }
-    
-    const data = await response.json()
-    return Response.json(data)
+    return forwardResponse(response)
   } catch (error) {
-    console.error("Testimonials API Error:", error)
-    return Response.json(
-      { error: "Failed to fetch testimonials" },
-      { status: 500 }
+    console.error("Testimonials API request failed:", error instanceof Error ? error.name : "Unknown error")
+    return NextResponse.json(
+      { success: false, message: "Unable to load testimonials right now." },
+      { status: 502 },
     )
   }
 }
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json()
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL
-    
-    if (!apiUrl) {
-      throw new Error("NEXT_PUBLIC_API_URL is not defined")
-    }
-    
-    const response = await fetch(`${apiUrl}/api/testimonials`, {  // ✅ Fixed
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    })
-    
-    if (!response.ok) {
-      throw new Error(`Backend returned ${response.status}: ${response.statusText}`)  // ✅ Fixed
-    }
-    
-    const data = await response.json()
-    return Response.json(data)
-  } catch (error) {
-    console.error("Testimonials Submit Error:", error)
-    return Response.json(
-      { error: "Failed to submit testimonial" },
-      { status: 500 }
-    )
-  }
-}
+export async function POST(request: NextRequest) {
+  const admin = request.nextUrl.searchParams.get("admin") === "true"
+  const authorization = admin ? adminAuthorization(request) : null
+  if (admin && !authorization) return unauthorized()
 
-export async function PUT(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+  let body: unknown
   try {
-    const body = await request.json()
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL
-    const { id } = params
-    
-    if (!apiUrl) {
-      throw new Error("NEXT_PUBLIC_API_URL is not defined")
-    }
-    
-    const response = await fetch(`${apiUrl}/api/testimonials/${id}`, {  // ✅ Fixed
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    })
-    
-    if (!response.ok) {
-      throw new Error(`Backend returned ${response.status}: ${response.statusText}`)  // ✅ Fixed
-    }
-    
-    const data = await response.json()
-    return Response.json(data)
-  } catch (error) {
-    console.error("Testimonials Update Error:", error)
-    return Response.json(
-      { error: "Failed to update testimonial" },
-      { status: 500 }
-    )
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ success: false, message: "A valid JSON body is required." }, { status: 400 })
   }
-}
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
   try {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL
-    const { id } = params
-    
-    if (!apiUrl) {
-      throw new Error("NEXT_PUBLIC_API_URL is not defined")
-    }
-    
-    const response = await fetch(`${apiUrl}/api/testimonials/${id}`, {  // ✅ Fixed
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await fetch(
+      `${API_BASE_URL}/api/${admin ? "admin/" : ""}testimonials`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          ...(authorization ? { Authorization: authorization } : {}),
+        },
+        body: JSON.stringify(body),
       },
-    })
-    
-    if (!response.ok) {
-      throw new Error(`Backend returned ${response.status}: ${response.statusText}`)  // ✅ Fixed
-    }
-    
-    const data = await response.json()
-    return Response.json(data)
+    )
+    return forwardResponse(response)
   } catch (error) {
-    console.error("Testimonials Delete Error:", error)
-    return Response.json(
-      { error: "Failed to delete testimonial" },
-      { status: 500 }
+    console.error("Testimonial submission failed:", error instanceof Error ? error.name : "Unknown error")
+    return NextResponse.json(
+      { success: false, message: "Unable to submit the testimonial right now." },
+      { status: 502 },
     )
   }
 }

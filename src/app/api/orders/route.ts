@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
-
-const LARAVEL_API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+import {
+  getOrderApiUrl,
+  getOrderErrorMessage,
+} from "@/lib/order-api"
 
 export async function GET(request: NextRequest) {
   try {
@@ -10,37 +12,29 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: "Authorization token required" }, { status: 401 })
     }
 
-    const url = new URL(request.url)
-    const searchParams = url.searchParams
-
-    const laravelUrl = new URL(`${LARAVEL_API_BASE}/api/orders`)
-    searchParams.forEach((value, key) => {
-      laravelUrl.searchParams.append(key, value)
-    })
-
-    const response = await fetch(laravelUrl.toString(), {
+    const query = new URL(request.url).searchParams.toString()
+    const response = await fetch(getOrderApiUrl(`orders${query ? `?${query}` : ""}`), {
       method: "GET",
       headers: {
         Authorization: authToken,
-        "Content-Type": "application/json",
         Accept: "application/json",
       },
+      cache: "no-store",
     })
 
-    const data = await response.json()
+    const data: unknown = await response.json().catch(() => null)
 
     if (!response.ok) {
-      console.error("[API] Laravel order list request failed:", response.status)
       return NextResponse.json(
-        { success: false, message: data.message || "Failed to fetch orders" },
+        { success: false, message: getOrderErrorMessage(data, "Failed to fetch orders") },
         { status: response.status },
       )
     }
 
     return NextResponse.json(data, { status: 200 })
   } catch (error) {
-    console.error("[API] Error fetching orders:", error)
-    return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 })
+    console.error("Error fetching orders:", error)
+    return NextResponse.json({ success: false, message: "Unable to connect to the order service." }, { status: 503 })
   }
 }
 
@@ -58,47 +52,33 @@ export async function POST(request: NextRequest) {
       Accept: "application/json",
     }
 
-    let body: BodyInit
-    if (contentType.includes("multipart/form-data")) {
-      body = await request.formData()
-    } else {
-      const data = await request.json()
-      headers["Content-Type"] = "application/json"
-      body = JSON.stringify({
-        items: data.items,
-        delivery_option: data.delivery_option,
-        payment_method: data.payment_method,
-        payment_reference_number: data.payment_reference_number,
-        delivery_address: data.delivery_address,
-        delivery_city: data.delivery_city,
-        delivery_zip_code: data.delivery_zip_code,
-        customer_name: data.customer_name,
-        customer_email: data.customer_email,
-        customer_phone: data.customer_phone,
-        notes: data.notes || "",
-        receipt_file: data.receipt_file || null,
-      })
-    }
+    const body = contentType.includes("multipart/form-data")
+      ? await request.formData()
+      : await request.text()
+    if (contentType) headers["Content-Type"] = contentType
 
-    const response = await fetch(`${LARAVEL_API_BASE}/api/orders`, {
+    const response = await fetch(getOrderApiUrl("orders"), {
       method: "POST",
       headers,
       body,
     })
 
-    const data = await response.json()
+    const data: unknown = await response.json().catch(() => null)
 
     if (!response.ok) {
-      console.error("[API] Laravel order creation request failed:", response.status)
       return NextResponse.json(
-        { success: false, message: data.message || "Failed to create order", errors: data.errors },
+        {
+          success: false,
+          message: getOrderErrorMessage(data, "Failed to create order"),
+          errors: data && typeof data === "object" && "errors" in data ? data.errors : undefined,
+        },
         { status: response.status },
       )
     }
 
-    return NextResponse.json(data, { status: 201 })
+    return NextResponse.json(data, { status: response.status })
   } catch (error) {
-    console.error("[API] Error creating order:", error)
-    return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 })
+    console.error("Error creating order:", error)
+    return NextResponse.json({ success: false, message: "Unable to connect to the order service." }, { status: 503 })
   }
 }

@@ -59,7 +59,7 @@ export default function MenuItemCard({ item }: MenuItemCardProps) {
   }
 
   const isSpicy = item.isSpicy || item.is_spicy
-  const isVegetarian = item.isVegetarian || item.is_vegetarian
+  const isVegetarian = item.vegan_option || item.vegan_option
 
   return (
     <Dialog>

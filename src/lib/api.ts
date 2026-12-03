@@ -3,6 +3,88 @@ import { ApiError, type ValidationErrors } from '@/lib/errors'
 
 const API_BASE = `${process.env.NEXT_PUBLIC_API_URL || ''}/api`
 
+export async function fetchApi<T>(
+  input: RequestInfo | URL,
+  options: RequestInit = {},
+  timeoutMs = 15_000,
+): Promise<T> {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  let response: Response
+  let responseText: string
+  const abortFromCaller = () => controller.abort()
+
+  try {
+    if (options.signal?.aborted) {
+      throw new ApiError("The request was cancelled.", 499)
+    }
+    options.signal?.addEventListener("abort", abortFromCaller, { once: true })
+    response = await fetch(input, {
+      ...options,
+      signal: controller.signal,
+    })
+    responseText = await response.text()
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    if (controller.signal.aborted) {
+      throw new ApiError("The request timed out. Please try again.", 408)
+    }
+    throw new ApiError("Unable to connect to the service.", 0)
+  } finally {
+    clearTimeout(timeoutId)
+    options.signal?.removeEventListener("abort", abortFromCaller)
+  }
+
+  let data: unknown = null
+  if (responseText) {
+    try {
+      data = JSON.parse(responseText)
+    } catch {
+      if (response.ok) {
+        throw new ApiError("The service returned an invalid response.", response.status)
+      }
+    }
+  }
+
+  if (!response.ok) {
+    const requestHeaders = new Headers(options.headers)
+    if (
+      response.status === 401 &&
+      requestHeaders.has("Authorization") &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new Event("auth:session-expired"))
+    }
+
+    const payload =
+      data && typeof data === "object"
+        ? (data as { message?: unknown; error?: unknown; errors?: unknown })
+        : undefined
+    const validationErrors: ValidationErrors = {}
+    if (payload?.errors && typeof payload.errors === "object") {
+      for (const [field, messages] of Object.entries(payload.errors)) {
+        validationErrors[field] = Array.isArray(messages)
+          ? messages.filter((message): message is string => typeof message === "string")
+          : typeof messages === "string"
+            ? [messages]
+            : []
+      }
+    }
+
+    throw new ApiError(
+      typeof payload?.message === "string"
+        ? payload.message
+        : typeof payload?.error === "string"
+          ? payload.error
+          : "",
+      response.status,
+      validationErrors,
+    )
+  }
+
+  return data as T
+}
+
 class ApiClient {
   getReservations() {
     throw new Error("Method not implemented.")
@@ -25,58 +107,7 @@ class ApiClient {
       headers.set('Authorization', `Bearer ${token}`)
     }
 
-    let response: Response
-    try {
-      response = await fetch(`${API_BASE}${endpoint}`, {
-        ...options,
-        headers,
-      })
-    } catch (error) {
-      if (error instanceof ApiError) throw error
-      throw new ApiError('Unable to connect to the service.', 0)
-    }
-
-    const responseText = await response.text()
-    let data: unknown = null
-
-    if (responseText) {
-      try {
-        data = JSON.parse(responseText)
-      } catch {
-        if (response.ok) {
-          throw new ApiError('The service returned an invalid response.', response.status)
-        }
-      }
-    }
-
-    if (!response.ok) {
-      if (response.status === 401 && token && typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('auth:session-expired'))
-      }
-
-      const payload =
-        data && typeof data === 'object'
-          ? (data as { message?: unknown; errors?: unknown })
-          : undefined
-      const validationErrors: ValidationErrors = {}
-      if (payload?.errors && typeof payload.errors === 'object') {
-        for (const [field, messages] of Object.entries(payload.errors)) {
-          validationErrors[field] = Array.isArray(messages)
-            ? messages.filter((message): message is string => typeof message === 'string')
-            : typeof messages === 'string'
-              ? [messages]
-              : []
-        }
-      }
-
-      throw new ApiError(
-        typeof payload?.message === 'string' ? payload.message : '',
-        response.status,
-        validationErrors
-      )
-    }
-
-    return data as T
+    return fetchApi<T>(`${API_BASE}${endpoint}`, { ...options, headers })
   }
 
   // Orders

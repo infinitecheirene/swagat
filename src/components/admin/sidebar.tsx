@@ -7,7 +7,7 @@ import {
   Megaphone,
   Users,
   ShoppingCart,
-  BarChart3,
+  Star,
   Settings,
   CalendarDays,
   ChevronDown,
@@ -50,16 +50,9 @@ const items: NavItem[] = [
   { title: "Products", url: "/admin/product", icon: Package },
   { title: "Orders", url: "/admin/order", icon: ShoppingCart },
   { title: "Reservations", url: "/admin/reservations", icon: CalendarDays },
+  { title: "Inquiries", url: "/admin/inquiry", icon: Megaphone },
+  { title: "Testimonials", url: "/admin/testimonials", icon: Star },
   { title: "Users", url: "/admin/users", icon: Users },
-  {
-    title: "Content",
-    icon: Megaphone,
-    items: [
-      { title: "Testimonials", url: "/admin/testimonials" },
-      { title: "Events", url: "/admin/events" },
-    ],
-  },
-  { title: "Reports", url: "/admin/reports", icon: BarChart3 },
   { title: "Settings", url: "/admin/settings", icon: Settings },
 ]
 

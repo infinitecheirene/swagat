@@ -24,7 +24,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <AdminSidebar />
             <SidebarInset className="min-w-0 overflow-x-clip bg-[#f7f2e8]">
                 <AdminHeader />
-                <main className="min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">{children}</main>
+                <div className="min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">{children}</div>
             </SidebarInset>
         </SidebarProvider>
     )

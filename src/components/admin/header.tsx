@@ -16,6 +16,7 @@ const adminPageNames: Record<string, string> = {
     "/admin/events": "Events",
     "/admin/chefs": "Chefs",
     "/admin/reservations": "Reservations",
+    "/admin/inquiry": "Inquiries",
     "/admin/reports": "Reports",
     "/admin/settings": "Settings",
 }

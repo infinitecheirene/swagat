@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, Check, LoaderCircle, ShoppingBag } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 import { createOrderFormData } from "@/lib/order-form-data";
 import { MIN_DISH_QUANTITY } from "@/lib/order-quantity";
 import { useCart, type CartItem } from "../../components/cart-provider";

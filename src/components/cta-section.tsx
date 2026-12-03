@@ -26,7 +26,7 @@ export default function CTASection() {
 
                     <div className="flex flex-col gap-3 sm:flex-row md:flex-col lg:flex-row">
                         <Link
-                            href="/reservation"
+                            href="/reservations"
                             className="group inline-flex h-12 items-center justify-center gap-3 bg-[#FF8C00] px-7 text-xs font-semibold uppercase tracking-[0.2em] text-[#0D0D0B] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-sm"
                         >
                             Make a reservation

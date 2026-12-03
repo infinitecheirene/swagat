@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Download, X } from "lucide-react";
 
 const ROUTES = {
   order: "/menu",
@@ -35,6 +37,12 @@ type Intent =
   | "contact"
   | "browsing"
   | "greeting";
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+type InstallPlatform = "ios" | "android" | "desktop";
 
 const OPTIONS: { intent: Intent; label: string }[] = [
   { intent: "order", label: "Order Online" },
@@ -108,6 +116,13 @@ const now = () =>
 
 export default function ChatWidget() {
   const [open, setOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [installPlatform, setInstallPlatform] =
+    useState<InstallPlatform>("desktop");
+  const [installed, setInstalled] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState("");
@@ -116,6 +131,42 @@ export default function ChatWidget() {
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const isAppleMobile =
+      /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const platform: InstallPlatform = isAppleMobile
+      ? "ios"
+      : /Android/i.test(navigator.userAgent)
+        ? "android"
+        : "desktop";
+    setInstallPlatform(platform);
+
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    setInstalled(standalone);
+    setShowInstallPrompt(!standalone);
+    setShowInstallHelp(platform === "ios");
+
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setShowInstallPrompt(false);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
 
   const push = (m: Omit<Msg, "id" | "time">) =>
     setMessages((prev) => [
@@ -170,6 +221,33 @@ export default function ChatWidget() {
     if (!text || typing) return;
     setDraft("");
     respond(text, detectIntent(text));
+  };
+
+  const installApp = async () => {
+    if (installPlatform === "ios") {
+      setShowInstallHelp(true);
+      return;
+    }
+
+    if (!installPrompt) {
+      setShowInstallHelp(true);
+      return;
+    }
+
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      if (choice.outcome === "accepted") {
+        setInstalled(true);
+        setShowInstallPrompt(false);
+      } else {
+        setShowInstallHelp(true);
+      }
+    } catch (error) {
+      console.error("Could not open the app install prompt:", error);
+      setShowInstallHelp(true);
+    }
   };
 
   const last = messages[messages.length - 1];
@@ -231,11 +309,10 @@ export default function ChatWidget() {
                 className={`flex ${m.from === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                    m.from === "user"
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${m.from === "user"
                       ? "rounded-br-sm bg-[#E8A33D] text-[#14130F]"
                       : "rounded-bl-sm bg-[#25231B] text-white"
-                  }`}
+                    }`}
                 >
                   <p className="whitespace-pre-line">{m.text}</p>
 
@@ -257,9 +334,8 @@ export default function ChatWidget() {
                   )}
 
                   <p
-                    className={`mt-1 text-[11px] ${
-                      m.from === "user" ? "text-[#14130F]/60" : "text-white/40"
-                    }`}
+                    className={`mt-1 text-[11px] ${m.from === "user" ? "text-[#14130F]/60" : "text-white/40"
+                      }`}
                   >
                     {m.time}
                   </p>
@@ -341,6 +417,82 @@ export default function ChatWidget() {
             </button>
           </form>
         </section>
+      )}
+
+      {!open && showInstallPrompt && !installed && (
+        <aside
+          aria-label="Install Swagat app"
+          className="fixed bottom-5 right-20 z-50 w-[min(20rem,calc(100vw-6rem))] overflow-hidden rounded-2xl border border-white/10 bg-[#331414] text-white shadow-2xl shadow-black/50 sm:right-28"
+        >
+          <div className="flex items-start gap-3 p-4">
+            {/* App tile */}
+            <Image
+              src="/swagat-logo.png"
+              alt="Swagat at Rada"
+              width={48}
+              height={48}
+              className="flex-shrink-0 rounded-lg bg-[#250604] p-1"
+            />
+
+            <div className="min-w-0">
+              <p className="font-[family-name:--font-lora] text-base font-semibold leading-tight">
+                Add Swagat to your home screen
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-white/65">
+                Open the menu and order faster, without searching for the site.
+              </p>
+            </div>
+          </div>
+
+          {showInstallHelp && (
+            <div role="note" className="border-t border-white/10 bg-white/[0.04] px-4 py-3">
+              <p className="text-xs font-medium text-[#E8A33D]">
+                {installPlatform === "ios"
+                  ? "Install on iPhone or iPad"
+                  : installPlatform === "android"
+                    ? "The prompt didn’t open. Install from Chrome instead:"
+                    : "The prompt didn’t open. Install from your browser instead:"}
+              </p>
+              <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-white/75 marker:text-white/40">
+                {installPlatform === "ios" ? (
+                  <>
+                    <li>Open this page in Safari.</li>
+                    <li>Tap Share.</li>
+                    <li>Choose “Add to Home Screen”, then tap “Add”.</li>
+                  </>
+                ) : installPlatform === "android" ? (
+                  <>
+                    <li>Open Chrome’s menu.</li>
+                    <li>Choose “Install app” or “Add to Home screen”.</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Click the install icon in the address bar.</li>
+                    <li>Or choose “Install Swagat at Rada” from the browser menu.</li>
+                  </>
+                )}
+              </ol>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 border-t border-white/10 px-4 py-3">
+            <button
+              type="button"
+              onClick={installApp}
+              className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-3 text-sm font-semibold text-[#14130F] transition-colors hover:bg-[#F2B658] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {installPlatform === "ios" ? "Show me how" : "Install app"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowInstallPrompt(false)}
+              className="h-9 rounded-lg px-3 text-sm text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]"
+            >
+              Not now
+            </button>
+          </div>
+        </aside>
       )}
 
       {/* Launcher */}

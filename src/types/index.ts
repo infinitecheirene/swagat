@@ -20,7 +20,7 @@ export interface OrderItem {
   quantity: number
   category?: string
   is_spicy: boolean
-  is_vegetarian: boolean
+  vegan_option: boolean
   image_url?: string
   subtotal: number
   discount_amount?: number
@@ -106,9 +106,8 @@ export interface MenuItem {
   category: string
   image: string
   isSpicy?: boolean
-  isVegetarian?: boolean
   is_spicy?: boolean
-  is_vegetarian?: boolean
+  vegan_option?: boolean
   isFeatured?: boolean;
 }
 

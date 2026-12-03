@@ -1,399 +1,366 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Card, CardContent } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import {
-  Clock,
-  CheckCircle,
-  XCircle,
-  User,
-  LogIn,
-  Calendar,
-  Users,
-  Mail,
-  Phone,
-  ChefHat,
-  MessageSquare,
-  Filter,
-} from "lucide-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { CheckCircle, ChefHat, Clock, LogIn, Mail, MessageSquare, Phone, Plus, XCircle, type LucideIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
 import { toast } from "@/hooks/use-toast"
+import { fetchApi } from "@/lib/api"
+import { getUserFriendlyErrorMessage } from "@/lib/errors"
 import { useAuthStore } from "@/store/authStore"
+import { cn } from "@/lib/utils"
+import TestimonialCta from "@/components/sections/testimonial-cta"
+
+type ReservationStatus = "pending" | "confirmed" | "completed" | "cancelled"
+
+interface Reservation {
+  id: number
+  name: string
+  email: string
+  phone: string
+  date: string
+  time: string
+  guests: number
+  status: ReservationStatus
+  special_requests?: string | null
+  allergens?: string | null
+  occasion?: string | null
+  created_at: string
+}
+
+const statuses: { value: ReservationStatus; label: string; icon: LucideIcon; className: string }[] = [
+  { value: "pending", label: "Pending", icon: Clock, className: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
+  { value: "confirmed", label: "Confirmed", icon: ChefHat, className: "border-sky-400/30 bg-sky-400/10 text-sky-200" },
+  { value: "completed", label: "Completed", icon: CheckCircle, className: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" },
+  { value: "cancelled", label: "Cancelled", icon: XCircle, className: "border-red-400/30 bg-red-400/10 text-red-200" },
+]
+
+const tabs = [{ value: "all", label: "All" }, ...statuses.map((s) => ({ value: s.value, label: s.label }))]
+
+/* ============================== helpers ============================== */
+
+// "2026-12-05" must stay Dec 5 in every timezone, so build a local date instead of using new Date(string).
+function parseLocalDate(value: string) {
+  const [y, m, d] = value.slice(0, 10).split("-").map(Number)
+  if (!y || !m || !d) return new Date(value)
+  return new Date(y, m - 1, d)
+}
+
+function formatTime(value: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value ?? "")
+  if (!match) return value
+  const hours = Number(match[1])
+  const suffix = hours >= 12 ? "PM" : "AM"
+  return `${hours % 12 || 12}:${match[2]} ${suffix}`
+}
+
+const sortKey = (r: Reservation) => parseLocalDate(r.date).getTime()
+
+/* ============================== small components ============================== */
+
+function StatusBadge({ status }: { status: ReservationStatus }) {
+  const info = statuses.find((s) => s.value === status) ?? statuses[0]
+  const Icon = info.icon
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+        info.className,
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {info.label}
+    </span>
+  )
+}
+
+function ReservationItem({ reservation: r }: { reservation: Reservation }) {
+  const date = parseLocalDate(r.date)
+  const dimmed = r.status === "cancelled"
+
+  return (
+    <li className="grid grid-cols-[4.25rem_1fr] gap-4 rounded-xl border border-white/10 bg-[#1D1B14] p-4 sm:grid-cols-[5rem_1fr] sm:gap-5 sm:p-5">
+      {/* Date block */}
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center self-start rounded-lg border border-[#c7ad78]/25 bg-[#370A06]/60 py-3 text-center",
+          dimmed && "opacity-55",
+        )}
+      >
+        <span className="text-xs text-[#c7ad78]">{date.toLocaleDateString("en-US", { month: "short" })}</span>
+        <span className="font-display text-3xl font-medium leading-none text-[#f1e9db]">{date.getDate()}</span>
+        <span className="mt-1 text-xs text-white/55">{date.toLocaleDateString("en-US", { weekday: "short" })}</span>
+      </div>
+
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h3 className={cn("font-display text-xl font-medium text-[#f1e9db]", dimmed && "line-through decoration-white/30")}>
+              {r.guests} {r.guests === 1 ? "guest" : "guests"} at {formatTime(r.time)}
+            </h3>
+            <p className="mt-0.5 text-sm text-white/60">
+              Under {r.name} · Reservation #{r.id}
+            </p>
+          </div>
+          <StatusBadge status={r.status} />
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-white/60">
+          <span className="flex min-w-0 items-center gap-2">
+            <Mail className="h-4 w-4 shrink-0 text-white/40" aria-hidden="true" />
+            <span className="break-all">{r.email}</span>
+          </span>
+          <span className="flex items-center gap-2">
+            <Phone className="h-4 w-4 shrink-0 text-white/40" aria-hidden="true" />
+            {r.phone}
+          </span>
+        </div>
+
+        {r.special_requests && (
+          <div className="mt-4 flex gap-2.5 border-l-2 border-[#E8A33D]/60 pl-3">
+            <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#E8A33D]" aria-hidden="true" />
+            <div>
+              <p className="text-xs font-medium text-white/50">Note and request</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-white/80">{r.special_requests}</p>
+            </div>
+          </div>
+        )}
+
+        {(r.occasion || r.allergens) && (
+          <dl className="mt-4 grid gap-2 border-t border-white/10 pt-4 text-sm sm:grid-cols-2">
+            {r.occasion && <div><dt className="text-white/45">Occasion</dt><dd className="text-white/85">{r.occasion}</dd></div>}
+            {r.allergens && <div><dt className="text-white/45">Allergens</dt><dd className="whitespace-pre-wrap text-white/85">{r.allergens}</dd></div>}
+          </dl>
+        )}
+
+        <p className="mt-4 text-xs text-white/40">
+          Requested{" "}
+          {new Date(r.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+        </p>
+      </div>
+    </li>
+  )
+}
+
+function ListSkeleton() {
+  return (
+    <ul className="space-y-4" aria-busy="true" aria-label="Loading reservations">
+      {[0, 1, 2].map((i) => (
+        <li key={i} className="grid grid-cols-[4.25rem_1fr] gap-4 rounded-xl border border-white/10 bg-[#1D1B14] p-4 sm:grid-cols-[5rem_1fr] sm:p-5">
+          <div className="h-24 animate-pulse rounded-lg bg-white/[0.06]" />
+          <div className="space-y-3">
+            <div className="h-6 w-2/3 animate-pulse rounded bg-white/[0.06]" />
+            <div className="h-4 w-1/3 animate-pulse rounded bg-white/[0.06]" />
+            <div className="h-4 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Notice({
+  title,
+  body,
+  children,
+}: {
+  title: string
+  body: string
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="rounded-xl border border-dashed border-white/15 px-6 py-14 text-center">
+      <h2 className="font-display text-2xl font-medium text-[#f1e9db]">{title}</h2>
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white/60">{body}</p>
+      {children && <div className="mt-6 flex justify-center gap-3">{children}</div>}
+    </div>
+  )
+}
+
+const pageBg = "min-h-screen bg-[#170503] px-4 pb-16 pt-28 text-white sm:pt-32"
+const primaryBtn = "bg-[#E8A33D] font-semibold text-[#14130F] hover:bg-[#F2B658]"
+
+/* ============================== page ============================== */
 
 const ReservationsHistory = () => {
-  const [reservations, setReservations] = useState<any[]>([])
-  const [filteredReservations, setFilteredReservations] = useState<any[]>([])
+  const [reservations, setReservations] = useState<Reservation[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [activeFilter, setActiveFilter] = useState<string>("all")
 
   const user = useAuthStore((state) => state.user)
   const token = useAuthStore((state) => state.token)
 
-  useEffect(() => {
-    const fetchReservations = async () => {
-      if (!user || !token) {
-        console.log("❌ No user or token found")
-        setLoading(false)
-        return
-      }
-
-      console.log("=== Frontend Debug ===")
-      console.log("User:", user)
-      console.log("User ID:", user.id)
-      console.log("Token:", token ? "Present" : "Missing")
-
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL
-
-        const reservationsResponse = await fetch(`${apiUrl}/api/reservations`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-        })
-
-        console.log("Response status:", reservationsResponse.status)
-
-        if (reservationsResponse.ok) {
-          const reservationsData = await reservationsResponse.json()
-
-          console.log("=== Backend Response ===")
-          console.log("Full response:", reservationsData)
-          console.log("Debug:", reservationsData.debug)
-          console.log("Authenticated:", reservationsData.debug?.authenticated)
-          console.log("Count:", reservationsData.debug?.total_count || reservationsData.data?.length)
-
-          const resData = Array.isArray(reservationsData) 
-            ? reservationsData 
-            : reservationsData.data || []
-
-          console.log("✅ Reservations loaded:", resData.length)
-          setReservations(resData)
-          setFilteredReservations(resData)
-        } else {
-          const errorData = await reservationsResponse.json()
-          console.error("❌ Response not OK:", reservationsResponse.status, errorData)
-          toast({
-            title: "Error",
-            description: errorData.message || "Failed to load reservations",
-            variant: "destructive",
-          })
-        }
-      } catch (error) {
-        console.error("❌ Error fetching reservations:", error)
-        toast({
-          title: "Error",
-          description: "Failed to load reservations. Please try again.",
-          variant: "destructive",
-        })
-      } finally {
-        setLoading(false)
-      }
+  const fetchReservations = useCallback(async () => {
+    if (!user || !token) {
+      setLoading(false)
+      return
     }
 
-    fetchReservations()
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      const body = await fetchApi<Reservation[] | { data?: Reservation[] }>("/api/reservations", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+      })
+      const list = Array.isArray(body) ? body : body?.data
+      if (!Array.isArray(list)) throw new Error("The service returned invalid reservation data.")
+      setReservations(list)
+    } catch (error) {
+      const message = getUserFriendlyErrorMessage(error, "Unable to load reservations. Please try again.")
+      console.error("Error fetching reservations:", error instanceof Error ? error.name : "Unknown error")
+      setLoadError(message)
+      toast.error("Couldn’t load reservations", {
+        description: message,
+        id: "reservation-history-load-error",
+      })
+    } finally {
+      setLoading(false)
+    }
   }, [user, token])
 
   useEffect(() => {
-    if (activeFilter === "all") {
-      setFilteredReservations(reservations)
-    } else {
-      setFilteredReservations(reservations.filter((res) => res.status === activeFilter))
-    }
-  }, [activeFilter, reservations])
+    void fetchReservations()
+  }, [fetchReservations])
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "pending":
-        return <Clock className="w-4 h-4" />
-      case "confirmed":
-        return <ChefHat className="w-4 h-4" />
-      case "completed":
-        return <CheckCircle className="w-4 h-4" />
-      case "cancelled":
-        return <XCircle className="w-4 h-4" />
-      default:
-        return <Clock className="w-4 h-4" />
-    }
-  }
+  const counts = useMemo(() => {
+    const result: Record<string, number> = { all: reservations.length }
+    for (const r of reservations) result[r.status] = (result[r.status] ?? 0) + 1
+    return result
+  }, [reservations])
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "pending":
-        return "bg-amber-500/20 text-amber-300 border-amber-500/30"
-      case "confirmed":
-        return "bg-blue-500/20 text-blue-300 border-blue-500/30"
-      case "completed":
-        return "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-      case "cancelled":
-        return "bg-red-500/20 text-red-300 border-red-500/30"
-      default:
-        return "bg-gray-500/20 text-gray-300 border-gray-500/30"
-    }
-  }
+  // Newest reservation date first
+  const visible = useMemo(() => {
+    const list = activeFilter === "all" ? reservations : reservations.filter((r) => r.status === activeFilter)
+    return [...list].sort((a, b) => sortKey(b) - sortKey(a))
+  }, [reservations, activeFilter])
 
-  const getStatusCount = (status: string) => {
-    if (status === "all") return reservations.length
-    return reservations.filter((res) => res.status === status).length
-  }
+  /* ---------- signed-out ---------- */
 
-  if (loading) {
+  if (!loading && (!user || !token)) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-[#8B0000] via-[#6B0000] to-[#2B0000] flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-white border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white font-semibold text-lg">Loading your reservations...</p>
+      <div className={cn(pageBg, "flex items-center justify-center")}>
+        <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#1D1B14] p-8 text-center sm:p-10">
+          <h1 className="font-display text-3xl font-medium text-[#f1e9db]">Sign in to see your reservations</h1>
+          <p className="mt-3 text-sm leading-6 text-white/60">
+            Your upcoming and past table reservations will appear here.
+          </p>
+          <div className="mt-8 flex flex-col gap-3">
+            <Button asChild className={cn("h-11", primaryBtn)}>
+              <Link href="/login">
+                <LogIn className="mr-2 h-4 w-4" />
+                Sign in
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              className="h-11 border-white/20 bg-transparent text-white/80 hover:border-[#E8A33D]/50 hover:bg-white/5 hover:text-[#E8A33D]"
+            >
+              <Link href="/register">Create account</Link>
+            </Button>
+          </div>
         </div>
       </div>
     )
   }
 
-  if (!user) {
-    return (
-      <div className="min-h-screen relative overflow-hidden bg-gradient-to-b from-[#8B0000] via-[#6B0000] to-[#2B0000] flex items-center justify-center p-4">
-        {/* Background decoration */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-20">
-          <div className="absolute top-0 left-0 w-96 h-96 bg-[#dc143c]/30 rounded-full blur-3xl animate-pulse"></div>
-          <div className="absolute bottom-0 right-0 w-96 h-96 bg-[#dc143c]/30 rounded-full blur-3xl animate-pulse delay-1000"></div>
-        </div>
-
-        <Card className="max-w-md w-full bg-[#4B0000]/70 backdrop-blur-sm border-white/30 shadow-2xl relative z-10">
-          <CardContent className="p-10 text-center">
-            <div className="w-20 h-20 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-6">
-              <User className="w-10 h-10 text-white" />
-            </div>
-            <h1 className="text-3xl font-black text-white mb-3">Welcome Back</h1>
-            <p className="text-white/70 mb-8">Please log in to view your reservations history.</p>
-            <div className="flex flex-col gap-3">
-              <Link href="/login" className="w-full">
-                <Button className="w-full bg-white hover:bg-white/90 text-[#8B0000] font-bold py-6 text-lg shadow-lg">
-                  <LogIn className="w-5 h-5 mr-2" />
-                  Login to Continue
-                </Button>
-              </Link>
-              <Link href="/register" className="w-full">
-                <Button
-                  variant="outline"
-                  className="w-full border-white/30 text-white hover:bg-white/10 hover:border-white/50 font-semibold py-6 text-lg bg-transparent"
-                >
-                  Create Account
-                </Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
+  /* ---------- signed-in ---------- */
 
   return (
-    <div className="min-h-screen relative overflow-hidden bg-gradient-to-b from-[#8B0000] via-[#6B0000] to-[#2B0000] py-8 px-4">
-      {/* Background decoration */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-20">
-        <div className="absolute top-0 left-0 w-96 h-96 bg-[#dc143c]/30 rounded-full blur-3xl animate-pulse"></div>
-        <div className="absolute bottom-0 right-0 w-96 h-96 bg-[#dc143c]/30 rounded-full blur-3xl animate-pulse delay-1000"></div>
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-[#dc143c]/20 rounded-full blur-3xl animate-pulse delay-500"></div>
-      </div>
-
-      <div className="max-w-7xl mx-auto relative z-10">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-            <div>
-              <h1 className="text-4xl md:text-5xl font-black text-white mb-2">
-                Your <span className="text-[#ff6b6b]">Reservations</span>
-              </h1>
-              <p className="text-white/70 text-lg">Track your table reservations</p>
-            </div>
-            <div className="flex items-center gap-3 bg-[#4B0000]/70 backdrop-blur-sm px-6 py-3 rounded-2xl shadow-lg border border-white/30">
-              <User className="w-5 h-5 text-[#ff6b6b]" />
-              <div>
-                <p className="text-xs text-white/70">Welcome back,</p>
-                <p className="font-bold text-white">{user.name}</p>
-              </div>
-            </div>
+    <div className={pageBg}>
+      <div className="mx-auto w-full max-w-4xl">
+        <header className="flex flex-col gap-5 border-b border-[#c7ad78]/20 pb-7 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="font-display text-4xl font-medium text-[#f1e9db]">Your reservations</h1>
+            <p className="mt-2 text-sm text-white/60">Signed in as {user?.name ?? "your account"}</p>
           </div>
+          <Button asChild className={cn("h-11 self-start px-5 sm:self-auto", primaryBtn)}>
+            <Link href="/reservations">
+              <Plus className="mr-2 h-4 w-4" />
+              New reservation
+            </Link>
+          </Button>
+        </header>
 
-          {/* Filters */}
-          <div className="bg-[#4B0000]/70 backdrop-blur-sm rounded-2xl shadow-lg p-4 border border-white/30">
-            <div className="flex items-center gap-2 mb-3">
-              <Filter className="w-4 h-4 text-[#ff6b6b]" />
-              <span className="text-sm font-semibold text-white">Filter by Status</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setActiveFilter("all")}
-                className={`px-4 py-2 rounded-xl font-semibold text-sm transition-all ${
-                  activeFilter === "all"
-                    ? "bg-white text-[#8B0000] shadow-md"
-                    : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                All ({getStatusCount("all")})
-              </button>
-              <button
-                onClick={() => setActiveFilter("confirmed")}
-                className={`px-4 py-2 rounded-xl font-semibold text-sm transition-all ${
-                  activeFilter === "confirmed"
-                    ? "bg-blue-500 text-white shadow-md"
-                    : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                Confirmed ({getStatusCount("confirmed")})
-              </button>
-              <button
-                onClick={() => setActiveFilter("completed")}
-                className={`px-4 py-2 rounded-xl font-semibold text-sm transition-all ${
-                  activeFilter === "completed"
-                    ? "bg-emerald-500 text-white shadow-md"
-                    : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                Completed ({getStatusCount("completed")})
-              </button>
-              <button
-                onClick={() => setActiveFilter("cancelled")}
-                className={`px-4 py-2 rounded-xl font-semibold text-sm transition-all ${
-                  activeFilter === "cancelled"
-                    ? "bg-red-500 text-white shadow-md"
-                    : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                Cancelled ({getStatusCount("cancelled")})
-              </button>
-            </div>
+        {/* Status filter */}
+        <div className="-mx-4 mt-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div role="tablist" aria-label="Filter by status" className="flex w-max gap-2">
+            {tabs.map((tab) => {
+              const active = activeFilter === tab.value
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveFilter(tab.value)}
+                  className={cn(
+                    "inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]",
+                    active
+                      ? "border-[#E8A33D] bg-[#E8A33D] font-semibold text-[#14130F]"
+                      : "border-white/15 text-white/70 hover:bg-white/5",
+                  )}
+                >
+                  {tab.label}
+                  <span className={cn("text-xs tabular-nums", active ? "text-[#14130F]/70" : "text-white/40")}>
+                    {counts[tab.value] ?? 0}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
         {/* Content */}
-        {filteredReservations.length === 0 ? (
-          <div className="flex items-center justify-center py-16">
-            <Card className="max-w-lg w-full bg-[#4B0000]/70 backdrop-blur-sm border-white/30 shadow-2xl">
-              <CardContent className="p-12 text-center">
-                <div className="w-24 h-24 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <Calendar className="w-12 h-12 text-[#ff6b6b]" />
-                </div>
-                <h2 className="text-3xl font-black text-white mb-3">No Reservations Yet</h2>
-                <p className="text-white/70 mb-8 text-lg">
-                  Make your first reservation and enjoy our authentic Japanese cuisine!
-                </p>
-                <Button
-                  asChild
-                  className="bg-white hover:bg-white/90 text-[#8B0000] font-bold py-6 px-8 text-lg shadow-lg"
-                >
-                  <Link href="/reservations">Make Reservation</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {filteredReservations.map((reservation) => (
-              <Card
-                key={reservation.id}
-                className="bg-[#4B0000]/70 backdrop-blur-sm border-white/30 shadow-xl hover:shadow-2xl py-0 transition-all overflow-hidden"
+        <div className="mt-6">
+          {loading ? (
+            <ListSkeleton />
+          ) : loadError ? (
+            <Notice title="We couldn’t load your reservations" body={loadError}>
+              <Button onClick={() => void fetchReservations()} disabled={loading} className={primaryBtn}>
+                Try again
+              </Button>
+            </Notice>
+          ) : visible.length === 0 ? (
+            reservations.length === 0 ? (
+              <Notice
+                title="No reservations yet"
+                body="Book a table and enjoy Swagat’s Indian cuisine. Your bookings will show up here."
               >
-                <div className="bg-gradient-to-r from-[#8B0000] to-[#6B0000] p-4">
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <h3 className="text-white font-black text-lg">Reservation #{reservation.id}</h3>
-                      <p className="text-white/70 text-sm">
-                        {new Date(reservation.created_at).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </p>
-                    </div>
-                    <Badge
-                      className={`${getStatusColor(reservation.status)} flex items-center gap-2 px-3 py-1 border`}
-                    >
-                      {getStatusIcon(reservation.status)}
-                      <span className="capitalize font-semibold">{reservation.status}</span>
-                    </Badge>
-                  </div>
-                </div>
-
-                <CardContent className="p-6">
-                  <div className="space-y-4">
-                    <div className="bg-white/10 rounded-xl p-4 border border-white/20">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <Calendar className="w-4 h-4 text-[#ff6b6b]" />
-                            <span className="text-xs text-white/70 font-semibold">Date</span>
-                          </div>
-                          <p className="font-bold text-white">
-                            {new Date(reservation.date).toLocaleDateString("en-US", {
-                              month: "long",
-                              day: "numeric",
-                              year: "numeric",
-                            })}
-                          </p>
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <Clock className="w-4 h-4 text-[#ff6b6b]" />
-                            <span className="text-xs text-white/70 font-semibold">Time</span>
-                          </div>
-                          <p className="font-bold text-white">{reservation.time}</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="bg-white/5 rounded-xl p-4 space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Users className="w-5 h-5 text-white/70" />
-                        <span className="text-white/70">Guests:</span>
-                        <span className="font-bold text-white">{reservation.guests} people</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <User className="w-5 h-5 text-white/70" />
-                        <span className="text-white/70">Name:</span>
-                        <span className="font-bold text-white">{reservation.name}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Mail className="w-5 h-5 text-white/70" />
-                        <span className="text-white/70">Email:</span>
-                        <span className="font-semibold text-white">{reservation.email}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Phone className="w-5 h-5 text-white/70" />
-                        <span className="text-white/70">Phone:</span>
-                        <span className="font-semibold text-white">{reservation.phone}</span>
-                      </div>
-                    </div>
-
-                    {reservation.special_requests && (
-                      <div className="bg-white/10 rounded-xl p-4 border border-white/20">
-                        <div className="flex items-start gap-2">
-                          <MessageSquare className="w-5 h-5 text-[#ff6b6b] mt-1 flex-shrink-0" />
-                          <div>
-                            <p className="text-xs text-white/70 font-semibold mb-1">Special Requests</p>
-                            <p className="text-white">{reservation.special_requests}</p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-
-        {/* Bottom CTA */}
-        <div className="mt-12 text-center">
-          <Button
-            asChild
-            className="bg-white hover:bg-white/90 text-[#8B0000] font-bold py-6 px-10 text-lg shadow-lg rounded-2xl"
-          >
-            <Link href="/reservations">Make New Reservation</Link>
-          </Button>
+                <Button asChild className={primaryBtn}>
+                  <Link href="/reservations">Reserve a table</Link>
+                </Button>
+              </Notice>
+            ) : (
+              <Notice
+                title={`No ${activeFilter} reservations`}
+                body="Nothing matches this filter. Show all reservations to see everything."
+              >
+                <Button
+                  variant="outline"
+                  onClick={() => setActiveFilter("all")}
+                  className="border-white/20 bg-transparent text-white/80 hover:bg-white/5 hover:text-white"
+                >
+                  Show all
+                </Button>
+              </Notice>
+            )
+          ) : (
+            <ul className="space-y-4">
+              {visible.map((reservation) => (
+                <ReservationItem key={reservation.id} reservation={reservation} />
+              ))}
+            </ul>
+          )}
         </div>
+        <TestimonialCta />
       </div>
     </div>
   )

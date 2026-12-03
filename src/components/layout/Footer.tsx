@@ -68,33 +68,38 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Welcome + CTA */}
-        <div className="mt-12 flex flex-col gap-5 border-t border-[#f3e8d6]/15 pt-8 sm:flex-row sm:items-center sm:justify-between">
-          <p className="font-display text-2xl font-light uppercase tracking-[0.02em] md:text-3xl">
-            Swagat means <span className="italic text-[#ff9900]">welcome.</span>
-          </p>
-
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/reservation"
-              className="group inline-flex h-11 items-center justify-center gap-2 bg-[#ff9900] px-6 text-xs font-medium uppercase tracking-[0.2em] text-[#2a0f0a] transition-colors hover:bg-[#f3e8d6]"
-            >
-              Reserve a table
-              <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-            </Link>
-            <Link
-              href="/menu"
-              className="inline-flex h-11 items-center justify-center border border-[#f3e8d6]/30 px-6 text-xs font-medium uppercase tracking-[0.2em] transition-colors hover:border-[#ff9900] hover:text-[#ff9900]"
-            >
-              See the menu
-            </Link>
-          </div>
-        </div>
-
         {/* Bottom bar */}
-        <div className="mt-8 flex flex-col gap-2 border-t border-[#f3e8d6]/15 py-6 text-sm text-[#f3e8d6]/60 sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Swagat at Rada</p>
-          <p>Legazpi Village · Makati City</p>
+        <div className="mt-8 flex flex-col gap-4 border-t border-[#f3e8d6]/15 py-6 text-sm text-[#f3e8d6]/60 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div>
+            <p>© 2026 Swagat at Rada — All rights reserved.</p>
+            <p>Powered by{" "}
+              <Link
+                href="https://www.infinitechphil.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={linkClass}
+              >
+                Infinitech Advertising Corporation
+              </Link>
+            </p>
+          </div>
+          <nav aria-label="Policies" className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href="/policies/privacy-policy" className={linkClass}>
+              Privacy policy
+            </Link>
+            <Link href="/policies/terms-of-service" className={linkClass}>
+              Terms of service
+            </Link>
+            <Link href="/policies/refund-policy" className={linkClass}>
+              Refund policy
+            </Link>
+            <Link href="/policies/shipping-policy" className={linkClass}>
+              Shipping policy
+            </Link>
+            <Link href="/policies/legal-notice" className={linkClass}>
+              Legal notice
+            </Link>
+          </nav>
         </div>
       </div>
     </footer>

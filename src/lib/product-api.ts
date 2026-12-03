@@ -2,7 +2,6 @@ import type { NextRequest } from "next/server"
 
 const booleanFields = new Set([
   "is_spicy",
-  "is_vegetarian",
   "is_swagat_favorite",
   "vegan_option",
 ])

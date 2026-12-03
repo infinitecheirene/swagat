@@ -3,37 +3,204 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useCart } from "../cart-provider";
 import DishModal from "./dish-modal";
-import {
-  parsePrice,
-  signatureDishes,
-  type SignatureDish,
-} from "./signature-data";
+import { formatPrice } from "../../lib/menu-data";
+
+type ProductRecord = {
+  id: number;
+  category: string;
+  name: string;
+  price: number | string;
+  discounted_price?: number | string | null;
+  description: string;
+  full_description?: string | null;
+  image?: string | null;
+  is_swagat_favorite: boolean;
+  is_spicy?: boolean;
+  vegan_option?: boolean;
+  spice_level?: string | null;
+  allergens?: string | null;
+};
+
+export type SignatureDish = {
+  id: number;
+  category: string;
+  name: string;
+  price: number;
+  description: string;
+  fullDescription?: string | null;
+  image: string | null;
+  isSpicy?: boolean;
+  veganOption?: boolean;
+  spiceLevel?: string | null;
+  allergens?: string | null;
+};
+
+function isProductRecord(value: unknown): value is ProductRecord {
+  if (!value || typeof value !== "object") return false;
+
+  const product = value as Record<string, unknown>;
+  const validPrice =
+    (typeof product.price === "number" || typeof product.price === "string") &&
+    Number.isFinite(Number(product.price));
+  const validDiscountedPrice =
+    product.discounted_price === null ||
+    product.discounted_price === undefined ||
+    ((typeof product.discounted_price === "number" ||
+      typeof product.discounted_price === "string") &&
+      Number.isFinite(Number(product.discounted_price)));
+
+  return (
+    typeof product.id === "number" &&
+    typeof product.category === "string" &&
+    typeof product.name === "string" &&
+    validPrice &&
+    validDiscountedPrice &&
+    typeof product.description === "string" &&
+    typeof product.is_swagat_favorite === "boolean" &&
+    (product.image === null || product.image === undefined || typeof product.image === "string") &&
+    (product.full_description === null ||
+      product.full_description === undefined ||
+      typeof product.full_description === "string") &&
+    (product.is_spicy === undefined || typeof product.is_spicy === "boolean") &&
+    (product.vegan_option === undefined || typeof product.vegan_option === "boolean") &&
+    (product.spice_level === null ||
+      product.spice_level === undefined ||
+      typeof product.spice_level === "string") &&
+    (product.allergens === null ||
+      product.allergens === undefined ||
+      typeof product.allergens === "string")
+  );
+}
+
+function getImageUrl(image: string | null | undefined): string | null {
+  if (!image) return null;
+  if (/^https?:\/\//i.test(image)) return image;
+
+  const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+  return `${apiBaseUrl}/${image.replace(/^\/+/, "")}`;
+}
 
 export default function SignatureDishes() {
   const { addItem } = useCart();
+  const [dishes, setDishes] = useState<SignatureDish[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [selectedDish, setSelectedDish] = useState<SignatureDish | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchFavoriteDishes() {
+      try {
+        setLoading(true);
+        setError(null);
+        const response = await fetch(
+          "/api/product?is_swagat_favorite=true&per_page=4",
+          { cache: "no-store" },
+        );
+        const data: unknown = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data && typeof data === "object" && "message" in data &&
+              typeof data.message === "string"
+              ? data.message
+              : "Unable to load Swagat favorites.",
+          );
+        }
+        if (!Array.isArray(data) || !data.every(isProductRecord)) {
+          throw new Error("The product service returned an invalid response.");
+        }
+
+        const favoriteDishes = data
+          .filter((product) => product.is_swagat_favorite)
+          .slice(0, 4)
+          .map((product): SignatureDish => ({
+            id: product.id,
+            category: product.category,
+            name: product.name,
+            price: Number(product.discounted_price ?? product.price),
+            description: product.description,
+            image: getImageUrl(product.image),
+            fullDescription: product.full_description,
+            isSpicy: product.is_spicy,
+            veganOption: product.vegan_option,
+            spiceLevel: product.spice_level,
+            allergens: product.allergens,
+          }));
+
+        if (!favoriteDishes.every((dish) => Number.isFinite(dish.price))) {
+          throw new Error("The product service returned an invalid dish price.");
+        }
+        if (!cancelled) setDishes(favoriteDishes);
+      } catch (fetchError) {
+        if (!cancelled) {
+          setError(
+            fetchError instanceof Error
+              ? fetchError.message
+              : "Unable to load Swagat favorites.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void fetchFavoriteDishes();
+    return () => {
+      cancelled = true;
+    };
+  }, [retry]);
 
   return (
     <section className="mx-auto max-w-[1500px] px-5 py-16 sm:py-24 md:px-10 md:py-32">
       <div className="flex flex-col justify-between gap-6 border-b border-white/10 pb-8 md:flex-row md:items-end">
-        <h2 className="font-display mt-5 text-[clamp(2rem,4vw,3.2rem)] font-light uppercase leading-none tracking-[0.02em]">
-          What the kitchen is known for
-        </h2>
+        <div>
+          <h2 className="font-display mt-5 text-[clamp(2rem,4vw,3.2rem)] font-light uppercase leading-none tracking-[0.02em]">
+            Swagat Favorites
+          </h2>
+          <p className="mt-3 text-sm text-white/55">
+            Discover our most popular dishes, chosen by Swagat.
+          </p>
+        </div>
         <Link
           href="/menu"
           className="group inline-flex items-center gap-2 text-[16px] uppercase tracking-[0.26em] text-[#ff9900] hover:underline hover:underline-offset-3"
         >
-          Full menu
+          Browse Menu
           <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
         </Link>
       </div>
 
       <div className="mt-14 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
-        {signatureDishes.map((dish) => (
-          <figure key={dish.name} className={`group ${dish.offset}`}>
+        {loading ? (
+          <p className="col-span-full text-sm text-white/55" role="status">
+            Loading Swagat favorites...
+          </p>
+        ) : error ? (
+          <div className="col-span-full text-sm text-white/70" role="alert">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => setRetry((current) => current + 1)}
+              className="mt-3 text-[#ff9900] underline underline-offset-4"
+            >
+              Try again
+            </button>
+          </div>
+        ) : dishes.length === 0 ? (
+          <p className="col-span-full text-sm text-white/55">
+            No Swagat favorites are available right now.
+          </p>
+        ) : dishes.map((dish, index) => (
+          <figure
+            key={dish.id}
+            className={`group ${["", "lg:mt-16", "lg:mt-6", "lg:mt-24"][index]}`}
+          >
             <div className="relative overflow-hidden bg-[#1b1b16]">
               <button
                 type="button"
@@ -41,13 +208,19 @@ export default function SignatureDishes() {
                 className="block w-full text-left"
                 aria-label={`View details for ${dish.name}`}
               >
-                <Image
-                  src={dish.image}
-                  alt={dish.name}
-                  width={800}
-                  height={1000}
-                  className="aspect-[4/5] w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
-                />
+                {dish.image ? (
+                  <Image
+                    src={dish.image}
+                    alt={dish.name}
+                    width={800}
+                    height={1000}
+                    className="aspect-[4/5] w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
+                  />
+                ) : (
+                  <span className="font-display flex aspect-[4/5] items-center justify-center p-8 text-center text-3xl text-[#c7ad78]/50">
+                    {dish.name}
+                  </span>
+                )}
               </button>
               <span className="absolute left-0 top-0 bg-[#0d0d0b]/75 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-[#c7ad78]">
                 {dish.category}
@@ -64,7 +237,7 @@ export default function SignatureDishes() {
                   {dish.name}
                 </button>
                 <span className="whitespace-nowrap font-mono text-[16px] text-[#c7ad78]">
-                  {dish.price}
+                  {formatPrice(dish.price)}
                 </span>
               </div>
               <p className="text-md mt-3 leading-relaxed text-white/55">
@@ -74,10 +247,10 @@ export default function SignatureDishes() {
                 type="button"
                 onClick={() =>
                   addItem({
-                    id: dish.name,
+                    id: String(dish.id),
                     name: dish.name,
-                    price: parsePrice(dish.price),
-                    image: dish.image,
+                    price: dish.price,
+                    image: dish.image ?? undefined,
                   })
                 }
                 className="mt-5 inline-flex h-10 items-center gap-2 border border-white/15 px-4 text-[10px] uppercase tracking-[0.22em] transition-colors hover:border-[#ff9900] hover:text-[#ff9900]"

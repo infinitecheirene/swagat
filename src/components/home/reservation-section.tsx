@@ -48,7 +48,7 @@ export default function ReservationSection() {
             </ul>
 
             <Link
-              href="/reservation"
+              href="/reservations"
               className="group mt-10 inline-flex h-12 items-center gap-3 bg-[#ff9900] px-7 text-[16px] font-medium uppercase tracking-[0.20em] text-[#0d0d0b] transition-colors hover:bg-white"
             >
               Reserve the room

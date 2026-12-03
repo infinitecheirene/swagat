@@ -9,10 +9,20 @@ import { Label } from "@/components/ui/label"
 import { Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { toast } from "sonner"
+import { toast } from "@/hooks/use-toast"
 import { useAuthStore } from "@/store/authStore"
 
-export default function LoginPage() {
+type LoginPageProps = {
+  isModal?: boolean
+  onSwitchToRegister?: () => void
+  onSuccess?: () => void
+}
+
+export default function LoginPage({
+  isModal = false,
+  onSwitchToRegister,
+  onSuccess,
+}: LoginPageProps = {}) {
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -31,10 +41,6 @@ export default function LoginPage() {
 
   const router = useRouter()
   const login = useAuthStore((state) => state.login)
-
-  // ==========================================
-  // FIELD VALIDATION
-  // ==========================================
 
   const validateField = (
     field: FormField,
@@ -76,10 +82,6 @@ export default function LoginPage() {
     return ""
   }
 
-  // ==========================================
-  // INPUT HANDLING
-  // ==========================================
-
   const handleInputChange = (
     field: FormField,
     value: string
@@ -110,10 +112,6 @@ export default function LoginPage() {
       [field]: validateField(field, formData[field]),
     }))
   }
-
-  // ==========================================
-  // ERROR TOOLTIP
-  // ==========================================
 
   const renderError = (field: FormField) => {
     if (!touched[field] || !errors[field]) return null
@@ -149,10 +147,6 @@ export default function LoginPage() {
         ? "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/25"
         : "border-[#c9b9a2] focus-visible:border-[#9b552d] focus-visible:ring-[#9b552d]/25"
     }`
-
-  // ==========================================
-  // FORM SUBMISSION
-  // ==========================================
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -224,6 +218,7 @@ export default function LoginPage() {
 
         if (token && user) {
           login({ ...user, token })
+          onSuccess?.()
 
           toast.success("Login Successful!", {
             description: "Welcome back to Swagat!",
@@ -304,22 +299,34 @@ export default function LoginPage() {
     }
   }
 
-  // ==========================================
-  // UI
-  // ==========================================
-
   return (
     <>
-      <main className="relative isolate flex min-h-[calc(100svh-8rem)] items-center justify-center overflow-hidden bg-[#120302] px-4 py-10 sm:px-6 lg:py-16">
+      <main
+        className={`relative isolate flex items-center justify-center overflow-hidden ${
+          isModal
+            ? "bg-transparent p-0"
+            : "min-h-[calc(100svh-8rem)] bg-[#120302] px-4 py-10 sm:px-6 lg:py-16"
+        }`}
+      >
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(199,173,120,0.12),transparent_45%)]"
         />
 
-        <div className="relative grid w-full max-w-5xl overflow-hidden border border-[#c7ad78]/25 bg-[#f1e9db] shadow-[0_30px_100px_rgba(0,0,0,0.4)] lg:grid-cols-[0.9fr_1.1fr]">
+        <div
+          className={`relative grid w-full overflow-hidden border border-[#c7ad78]/25 bg-[#f1e9db] shadow-[0_30px_100px_rgba(0,0,0,0.4)] ${
+            isModal
+              ? "max-w-2xl grid-cols-1"
+              : "max-w-5xl lg:grid-cols-[0.9fr_1.1fr]"
+          }`}
+        >
 
           {/* LEFT BRANDING SECTION */}
-          <aside className="relative hidden min-h-[590px] flex-col justify-between overflow-hidden bg-[#370A06] p-10 text-[#efeee6] lg:flex xl:p-14">
+          <aside
+            className={`relative hidden flex-col justify-between overflow-hidden bg-[#370A06] p-10 text-[#efeee6] xl:p-14 ${
+              isModal ? "" : "min-h-[590px] lg:flex"
+            }`}
+          >
             <div
               aria-hidden="true"
               className="absolute inset-0 bg-cover bg-center"
@@ -355,16 +362,12 @@ export default function LoginPage() {
           </aside>
 
           {/* LOGIN FORM */}
-          <section className="flex items-center px-6 py-10 sm:px-10 sm:py-14 lg:px-14">
+          <section
+            className={`flex items-center px-6 ${
+              isModal ? "py-8 sm:px-10" : "py-10 sm:px-10 sm:py-14 lg:px-14"
+            }`}
+          >
             <div className="mx-auto w-full max-w-md">
-
-              <Link
-                href="/"
-                className="mb-10 inline-block font-display text-2xl text-[#370A06] lg:hidden"
-              >
-                Swagat<span className="text-[#a64b25]">.</span>
-              </Link>
-
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#9b552d]">
                 Welcome back
               </p>
@@ -490,12 +493,22 @@ export default function LoginPage() {
 
                 <p className="border-t border-[#d6c9b7] pt-5 text-center text-sm text-[#66564c]">
                   New to Swagat?{" "}
-                  <Link
-                    href="/register"
-                    className="font-semibold text-[#8f3d20] underline decoration-[#c7ad78] underline-offset-4 transition-colors hover:text-[#370A06]"
-                  >
-                    Create an account
-                  </Link>
+                  {onSwitchToRegister ? (
+                    <button
+                      type="button"
+                      onClick={onSwitchToRegister}
+                      className="font-semibold text-[#8f3d20] underline decoration-[#c7ad78] underline-offset-4 transition-colors hover:text-[#370A06]"
+                    >
+                      Create an account
+                    </button>
+                  ) : (
+                    <Link
+                      href="/register"
+                      className="font-semibold text-[#8f3d20] underline decoration-[#c7ad78] underline-offset-4 transition-colors hover:text-[#370A06]"
+                    >
+                      Create an account
+                    </Link>
+                  )}
                 </p>
               </form>
             </div>

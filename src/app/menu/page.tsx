@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
+  ChevronDown,
   Plus,
+  Search,
   X,
   ArrowUpRight,
   Star,
@@ -343,7 +345,7 @@ function SwagatFavoriteDish({
             className="object-cover transition-transform duration-700 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full min-h-[280px]">
+          <div className="flex h-full min-h-[280px] items-center justify-center p-8 text-center">
             <span className="font-display text-3xl text-[#c7ad78]/45">
               {item.name}
             </span>
@@ -462,14 +464,22 @@ export default function MenuPage() {
   const [selected, setSelected] = useState<SelectedDish | null>(null);
   const [addedName, setAddedName] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState("");
+  const [categorySearch, setCategorySearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   const timer = useRef<number | undefined>(undefined);
+  const categoryPickerRef = useRef<HTMLDetailsElement | null>(null);
 
   // True while we have pushed a dish URL onto the history stack
   const pushedRef = useRef(false);
+
+  const activeCategoryTitle =
+    categories.find((category) => category.slug === activeCategory)?.title ?? "Choose a category";
+  const visibleCategoryOptions = categories.filter((category) =>
+    category.title.toLowerCase().includes(categorySearch.trim().toLowerCase()),
+  );
 
   const openDish = (item: ListItem, categoryTitle: string) => {
     const path = getDishPath(item);
@@ -648,26 +658,63 @@ export default function MenuPage() {
 
       {categories.length > 0 && (
         <div className="sticky top-20 z-40 border-y border-[#c7ad78]/20 bg-[#120302]/95 backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-center gap-4 px-4 sm:px-6">
-            <nav
-              aria-label="Menu categories"
-              className="min-w-0 justify-center items-center overflow-x-auto py-3"
-            >
-              <ul className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {categories.map((category) => (
-                  <li key={category.slug} className="shrink-0">
-                    <a
-                      href={`#${category.slug}`}
-                      onClick={() => setActiveCategory(category.slug)}
-                      aria-current={activeCategory === category.slug ? "location" : undefined}
-                      className="block whitespace-nowrap px-4 py-2 text-base uppercase tracking-widest text-[#efeee6]/65 transition-colors hover:text-[#ff9900] [&[aria-current=location]]:text-[#ff9900]"
-                    >
-                      {category.title}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-[#c7ad78]/65">Currently viewing</p>
+              <p className="truncate text-lg font-bold uppercase tracking-[0.12em] text-[#f3e8d6]">
+                {activeCategoryTitle}
+              </p>
+            </div>
+
+            <details ref={categoryPickerRef} className="group relative shrink-0">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 border border-[#c7ad78]/35 bg-[#250604] px-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#f3e8d6] transition-colors hover:border-[#ff9900]/60 hover:text-[#ffb84d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9900] [&::-webkit-details-marker]:hidden sm:px-4 sm:text-sm">
+                <span className="hidden sm:inline">Browse categories</span>
+                <span className="sm:hidden">Categories</span>
+                <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="absolute right-0 top-full z-50 mt-2 w-[min(90vw,24rem)] border border-[#c7ad78]/30 bg-[#1b0503] p-3 shadow-2xl shadow-black/50">
+                <label className="relative block">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#c7ad78]/65" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={categorySearch}
+                    onChange={(event) => setCategorySearch(event.target.value)}
+                    placeholder="Find a category"
+                    aria-label="Search menu categories"
+                    className="h-10 w-full border border-[#c7ad78]/25 bg-[#120302] pl-9 pr-3 text-sm text-[#f3e8d6] outline-none placeholder:text-[#f3e8d6]/40 focus:border-[#ff9900]/70"
+                  />
+                </label>
+                <nav aria-label="Menu categories" className="mt-2 max-h-72 overflow-y-auto overscroll-contain">
+                  {visibleCategoryOptions.length > 0 ? (
+                    <ul className="space-y-1">
+                      {visibleCategoryOptions.map((category) => (
+                        <li key={category.slug}>
+                          <a
+                            href={`#${category.slug}`}
+                            onClick={() => {
+                              setActiveCategory(category.slug);
+                              setCategorySearch("");
+                              if (categoryPickerRef.current) categoryPickerRef.current.open = false;
+                            }}
+                            aria-current={activeCategory === category.slug ? "location" : undefined}
+                            className="flex min-h-10 items-center justify-between gap-3 px-3 py-2 text-sm text-[#f3e8d6]/75 transition-colors hover:bg-white/5 hover:text-[#ffb84d] [&[aria-current=location]]:bg-[#ff9900]/10 [&[aria-current=location]]:text-[#ffb84d]"
+                          >
+                            <span className="truncate">{category.title}</span>
+                            <span className="shrink-0 text-xs tabular-nums text-[#c7ad78]/55">
+                              {category.items.length}
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="px-3 py-5 text-center text-sm text-[#f3e8d6]/55">
+                      No categories match “{categorySearch}”.
+                    </p>
+                  )}
+                </nav>
+              </div>
+            </details>
           </div>
         </div>
       )}
@@ -755,13 +802,13 @@ export default function MenuPage() {
 
                           {/* Small dish image */}
 
-                          {item.image && (
-                            <button
-                              type="button"
-                              onClick={() => openDish(item, category.title)}
-                              aria-label={`View ${item.name}`}
-                              className="relative h-20 w-20 shrink-0 overflow-hidden border border-[#c7ad78]/25 bg-[#250604] sm:h-24 sm:w-24"
-                            >
+                          <button
+                            type="button"
+                            onClick={() => openDish(item, category.title)}
+                            aria-label={`View ${item.name}`}
+                            className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden border border-[#c7ad78]/25 bg-[#250604] text-center sm:h-24 sm:w-24"
+                          >
+                            {item.image ? (
                               <Image
                                 src={item.image}
                                 alt={item.name}
@@ -769,8 +816,12 @@ export default function MenuPage() {
                                 sizes="96px"
                                 className="object-contain p-2 transition-transform duration-500 group-hover:scale-110"
                               />
-                            </button>
-                          )}
+                            ) : (
+                              <span className="font-display px-1 text-xs leading-tight text-[#c7ad78]/60">
+                                {item.name}
+                              </span>
+                            )}
+                          </button>
 
                           {/* Dish details */}
                           <button

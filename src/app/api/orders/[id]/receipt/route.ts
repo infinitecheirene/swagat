@@ -1,6 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server"
-
-const LARAVEL_API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+import {
+  getOrderApiUrl,
+  getOrderErrorMessage,
+  resolveOrderId,
+} from "@/lib/order-api"
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const authorization = request.headers.get("Authorization")
@@ -9,25 +12,39 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   try {
-    const { id } = await params
-    const response = await fetch(`${LARAVEL_API_BASE}/api/orders/${id}/receipt`, {
-      headers: {
-        Authorization: authorization,
-        Accept: "application/octet-stream",
+    const { id: identifier } = await params
+    const result = await resolveOrderId(identifier, authorization)
+    if ("error" in result) {
+      return NextResponse.json(
+        { success: false, message: result.error.message },
+        { status: result.error.status },
+      )
+    }
+
+    const response = await fetch(
+      getOrderApiUrl(`orders/${encodeURIComponent(result.id)}/receipt`),
+      {
+        headers: {
+          Authorization: authorization,
+          Accept: "application/octet-stream",
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    })
+    )
 
     if (!response.ok) {
       const contentType = response.headers.get("content-type") || ""
       if (contentType.includes("application/json")) {
-        const data = await response.json()
+        const data: unknown = await response.json().catch(() => null)
         return NextResponse.json(
-          { success: false, message: data.message || "Unable to load payment receipt." },
+          { success: false, message: getOrderErrorMessage(data, "Unable to load payment receipt.") },
           { status: response.status },
         )
       }
-      return NextResponse.json({ success: false, message: "Unable to load payment receipt." }, { status: response.status })
+      return NextResponse.json(
+        { success: false, message: "Unable to load payment receipt." },
+        { status: response.status },
+      )
     }
 
     return new NextResponse(response.body, {
@@ -41,6 +58,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     })
   } catch (error) {
     console.error("Unable to retrieve payment receipt:", error)
-    return NextResponse.json({ success: false, message: "Unable to connect to the order service." }, { status: 503 })
+    return NextResponse.json(
+      { success: false, message: "Unable to connect to the order service." },
+      { status: 503 },
+    )
   }
 }

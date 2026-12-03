@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 import { MAX_DISH_QUANTITY, MIN_DISH_QUANTITY } from "@/lib/order-quantity";
 
 export type CartItem = {
@@ -68,7 +68,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     toast.success(
       alreadyInCart
         ? `${item.name} added to cart`
-        : `${item.name} added to cart (minimum ${MIN_DISH_QUANTITY})`,
+        : `${item.name} added to cart`,
     );
   };
 

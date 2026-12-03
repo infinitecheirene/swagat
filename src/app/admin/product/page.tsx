@@ -64,7 +64,6 @@ interface Product {
   image: string | null
   category: string
   is_spicy?: boolean
-  is_vegetarian?: boolean
   full_description?: string
   vegan_option?: boolean
   spice_level?: "Mild" | "Medium" | "Spicy"
@@ -97,7 +96,7 @@ const categories = [
 
 type SortKey = "name" | "category" | "price" | "created_at"
 type SortDir = "asc" | "desc"
-type PropertyFilter = "all" | "favorite" | "spicy" | "vegetarian"
+type PropertyFilter = "all" | "favorite" | "spicy" | "vegan"
 
 const sortOptions = [
   { value: "created_at:desc", label: "Newest first" },
@@ -135,7 +134,6 @@ const emptyForm = {
   price: "",
   category: "",
   is_spicy: false,
-  is_vegetarian: false,
   is_swagat_favorite: false,
   vegan_option: false,
   spice_level: "Mild" as "Mild" | "Medium" | "Spicy",
@@ -151,10 +149,10 @@ const emptyForm = {
 type FormState = typeof emptyForm
 type FormErrors = Partial<Record<"name" | "description" | "price" | "category", string>>
 
-const toggles: { name: "is_spicy" | "is_vegetarian" | "is_swagat_favorite"; label: string }[] = [
+const toggles: { name: "is_spicy" | "vegan_option" | "is_swagat_favorite"; label: string }[] = [
   { name: "is_swagat_favorite", label: "Swagat favorite" },
   { name: "is_spicy", label: "Spicy" },
-  { name: "is_vegetarian", label: "Vegetarian" },
+  { name: "vegan_option", label: "Vegan" },
 ]
 
 const outlineBtn = "border-[#c7ad78]/50 text-[#370a06] hover:bg-[#c7ad78]/15"
@@ -165,8 +163,7 @@ const inputCls =
 const popoverCls = "border-[#c7ad78]/40 bg-[#fffdf8] text-[#370a06] shadow-xl"
 const itemCls = "focus:bg-[#c7ad78]/20 focus:text-[#370a06]"
 
-const getImageUrl = (imagePath: string | null): string => {
-  if (!imagePath) return "/placeholder-food.jpg"
+const getImageUrl = (imagePath: string): string => {
   if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) return imagePath
 
   const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
@@ -216,7 +213,6 @@ function productToForm(p: Product): FormState {
     price: p.price !== null && p.price !== undefined ? String(p.price) : "",
     category: p.category || "",
     is_spicy: !!p.is_spicy,
-    is_vegetarian: !!p.is_vegetarian,
     is_swagat_favorite: isSwagatFavorite(p),
     vegan_option: !!p.vegan_option,
     spice_level: p.spice_level || "Mild",
@@ -306,17 +302,21 @@ function FormModal({
 function Thumb({ product, size }: { product: Product; size: number }) {
   return (
     <div
-      className="relative shrink-0 overflow-hidden rounded-lg border border-[#c7ad78]/30 bg-[#f7f2e8]"
+      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#c7ad78]/30 bg-[#f7f2e8] text-center"
       style={{ width: size, height: size }}
     >
-      <Image src={getImageUrl(product.image)} alt={product.name} fill sizes={`${size}px`} className="object-cover" />
+      {product.image ? (
+        <Image src={getImageUrl(product.image)} alt={product.name} fill sizes={`${size}px`} className="object-cover" />
+      ) : (
+        <span className="px-1 text-[9px] font-semibold leading-tight text-[#9b552d]">{product.name}</span>
+      )}
     </div>
   )
 }
 
 function PropertyBadges({ p, showLabels = true }: { p: Product; showLabels?: boolean }) {
   const favorite = isSwagatFavorite(p)
-  const none = !favorite && !p.is_spicy && !p.is_vegetarian
+  const none = !favorite && !p.is_spicy && !p.vegan_option
   if (none) return <span className="text-xs text-[#9b8068]">—</span>
 
   return (
@@ -333,10 +333,10 @@ function PropertyBadges({ p, showLabels = true }: { p: Product; showLabels?: boo
           {showLabels && "Spicy"}
         </Badge>
       )}
-      {p.is_vegetarian && (
+      {p.vegan_option && (
         <Badge variant="secondary" className="gap-1 bg-green-700/10 px-1.5 text-xs font-medium text-green-800">
           <Leaf className="h-3 w-3" />
-          {showLabels && "Vegetarian"}
+          {showLabels && "Vegan"}
         </Badge>
       )}
     </div>
@@ -612,7 +612,7 @@ export default function ProductsAdminPage() {
       if (category !== "all" && p.category !== category) return false
       if (property === "favorite" && !isSwagatFavorite(p)) return false
       if (property === "spicy" && !p.is_spicy) return false
-      if (property === "vegetarian" && !p.is_vegetarian) return false
+      if (property === "vegan" && !p.vegan_option) return false
       if (q && !`${p.name} ${p.category} ${p.description ?? ""}`.toLowerCase().includes(q)) return false
       return true
     })
@@ -1076,14 +1076,20 @@ export default function ProductsAdminPage() {
                 {/* CONTENT */}
                 <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
                   {/* PRODUCT IMAGE */}
-                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#f7f2e8]">
-                    <Image
-                      src={getImageUrl(viewing.image)}
-                      alt={viewing.name}
-                      fill
-                      sizes="(max-width: 640px) 100vw, 640px"
-                      className="object-cover"
-                    />
+                  <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#f7f2e8] text-center">
+                    {viewing.image ? (
+                      <Image
+                        src={getImageUrl(viewing.image)}
+                        alt={viewing.name}
+                        fill
+                        sizes="(max-width: 640px) 100vw, 640px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <span className="font-serif text-xl font-semibold text-[#9b552d]">
+                        {viewing.name}
+                      </span>
+                    )}
                   </div>
 
                   {/* PRICE AND PROPERTIES */}
@@ -1301,9 +1307,15 @@ export default function ProductsAdminPage() {
                     <Upload className="mr-2 h-4 w-4" /> {selectedImage || editing?.image ? "Replace" : "Browse"}
                   </Button>
                 </div>
-                {previewSrc && (
+                {(previewSrc || form.name.trim()) && (
                   <div className="relative mt-2 h-24 w-24 overflow-hidden rounded-lg border border-[#c7ad78]/40 bg-[#f7f2e8]">
-                    <Image src={previewSrc} alt="Dish image preview" fill sizes="96px" unoptimized={!!imagePreview} className="object-cover" />
+                    {previewSrc ? (
+                      <Image src={previewSrc} alt="Dish image preview" fill sizes="96px" unoptimized={!!imagePreview} className="object-cover" />
+                    ) : (
+                      <span className="flex h-full items-center justify-center px-1 text-center text-[9px] font-semibold leading-tight text-[#9b552d]">
+                        {form.name}
+                      </span>
+                    )}
                   </div>
                 )}
               </FormField>

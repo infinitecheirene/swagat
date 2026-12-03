@@ -160,7 +160,7 @@ export default function FeaturedMenu() {
               className="bg-gradient-to-r from-red-700 via-red-600 to-red-700 hover:from-red-800 hover:via-red-700 hover:to-red-800 px-12 py-6 shadow-2xl text-white font-semibold rounded-xl border-0 backdrop-blur-sm hover:shadow-red-500/25 transition-all duration-300 hover:scale-105"
             >
               <Link href="/menu" className="flex items-center gap-2">
-                View Full Menu
+                Browse Menu
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
                 </svg>

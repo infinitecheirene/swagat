@@ -48,7 +48,7 @@ export default function MenuItemModal({ item, children }: MenuItemModalProps) {
   }
 
   const isSpicy = item.isSpicy || item.is_spicy || false
-  const isVegetarian = item.isVegetarian || item.is_vegetarian || false
+  const isVegetarian = item.vegan_option || item.vegan_option || false
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

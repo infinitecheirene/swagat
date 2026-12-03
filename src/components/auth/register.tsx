@@ -18,9 +18,17 @@ import {
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { toast } from "sonner"
+import { toast } from "@/hooks/use-toast"
 
-export default function RegisterPage() {
+type RegisterPageProps = {
+  isModal?: boolean
+  onSwitchToLogin?: () => void
+}
+
+export default function RegisterPage({
+  isModal = false,
+  onSwitchToLogin,
+}: RegisterPageProps = {}) {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -45,6 +53,13 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   const router = useRouter()
+  const switchToLogin = () => {
+    if (onSwitchToLogin) {
+      onSwitchToLogin()
+    } else {
+      router.push("/login")
+    }
+  }
 
   const validateField = (
     field: FormField,
@@ -300,7 +315,7 @@ export default function RegisterPage() {
         })
 
         setTimeout(() => {
-          router.push("/login")
+          switchToLogin()
         }, 2000)
       } else {
         if (data.registrationCreated) {
@@ -310,7 +325,7 @@ export default function RegisterPage() {
             duration: 8000,
             action: {
               label: "Go to sign in",
-              onClick: () => router.push("/login"),
+              onClick: switchToLogin,
             },
           })
         } else if (response.status === 422 && data.errors) {
@@ -376,16 +391,32 @@ export default function RegisterPage() {
 
   return (
     <>
-      <main className="relative isolate flex min-h-[calc(100svh-8rem)] items-center justify-center overflow-hidden bg-[#120302] p-4">
+      <main
+        className={`relative isolate flex items-center justify-center overflow-hidden ${
+          isModal
+            ? "bg-transparent p-0"
+            : "min-h-[calc(100svh-8rem)] bg-[#120302] p-4"
+        }`}
+      >
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(199,173,120,0.12),transparent_45%)]"
         />
 
-        <div className="relative grid w-full max-w-6xl overflow-hidden border border-[#c7ad78]/25 bg-[#f1e9db] shadow-[0_30px_100px_rgba(0,0,0,0.4)] lg:grid-cols-[0.78fr_1.22fr]">
+        <div
+          className={`relative grid w-full overflow-hidden border border-[#c7ad78]/25 bg-[#f1e9db] shadow-[0_30px_100px_rgba(0,0,0,0.4)] ${
+            isModal
+              ? "max-w-3xl grid-cols-1"
+              : "max-w-6xl lg:grid-cols-[0.78fr_1.22fr]"
+          }`}
+        >
 
           {/* LEFT BRANDING SECTION */}
-          <aside className="relative hidden min-h-[600px] flex-col justify-between overflow-hidden bg-[#370A06] p-10 text-[#efeee6] lg:flex">
+          <aside
+            className={`relative hidden flex-col justify-between overflow-hidden bg-[#370A06] p-10 text-[#efeee6] ${
+              isModal ? "" : "min-h-[600px] lg:flex"
+            }`}
+          >
             <div
               aria-hidden="true"
               className="absolute inset-0 bg-cover bg-center"
@@ -421,16 +452,8 @@ export default function RegisterPage() {
           </aside>
 
           {/* REGISTRATION FORM */}
-          <section className="flex items-center p-6">
+          <section className={`flex items-center ${isModal ? "p-5 pt-12 sm:p-8" : "p-6"}`}>
             <div className="mx-auto w-full max-w-2xl">
-
-              <Link
-                href="/"
-                className="mb-8 inline-block font-display text-2xl text-[#370A06] lg:hidden"
-              >
-                Swagat<span className="text-[#a64b25]">.</span>
-              </Link>
-
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#9b552d]">
                 Join us
               </p>
@@ -716,12 +739,22 @@ export default function RegisterPage() {
 
                 <p className="border-t border-[#d6c9b7] pt-4 text-center text-sm text-[#66564c]">
                   Already part of Swagat?{" "}
-                  <Link
-                    href="/login"
-                    className="font-semibold text-[#8f3d20] underline decoration-[#c7ad78] underline-offset-4 transition-colors hover:text-[#370A06]"
-                  >
-                    Sign in
-                  </Link>
+                  {onSwitchToLogin ? (
+                    <button
+                      type="button"
+                      onClick={switchToLogin}
+                      className="font-semibold text-[#8f3d20] underline decoration-[#c7ad78] underline-offset-4 transition-colors hover:text-[#370A06]"
+                    >
+                      Sign in
+                    </button>
+                  ) : (
+                    <Link
+                      href="/login"
+                      className="font-semibold text-[#8f3d20] underline decoration-[#c7ad78] underline-offset-4 transition-colors hover:text-[#370A06]"
+                    >
+                      Sign in
+                    </Link>
+                  )}
                 </p>
               </form>
             </div>

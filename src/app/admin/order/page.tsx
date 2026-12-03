@@ -57,7 +57,7 @@ interface OrderItem {
   quantity: number
   category: string | null
   is_spicy: boolean
-  is_vegetarian: boolean
+  vegan_option: boolean
   image_url: string | null
 }
 
@@ -426,13 +426,21 @@ export default function OrdersAdminPage() {
       const params = new URLSearchParams({ per_page: "100" })
       if (search.trim()) params.append("search", search.trim())
 
-      const response = await fetch(`/api/orders?${params.toString()}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "X-Admin-Request": "true",
-          "Content-Type": "application/json",
-        },
-      })
+      const controller = new AbortController()
+      const timeoutId = window.setTimeout(() => controller.abort(), 15000)
+      let response: Response
+      try {
+        response = await fetch(`/api/orders?${params.toString()}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "X-Admin-Request": "true",
+            "Content-Type": "application/json",
+          },
+          signal: controller.signal,
+        })
+      } finally {
+        window.clearTimeout(timeoutId)
+      }
 
       if (!response.ok) {
         if (response.status === 401) {
@@ -537,9 +545,7 @@ export default function OrdersAdminPage() {
     }
   }
 
-  const editOrder = (order: Order) => router.push(`/admin/order/${order.id}/edit`)
-
-  /* ---------- derived ---------- */
+  const editOrder = (order: Order) => router.push(`/admin/order/${encodeURIComponent(order.order_number)}/edit`)
 
   const kpis = useMemo(() => {
     const active = orders.filter((o) => o.status !== "cancelled")
@@ -912,7 +918,7 @@ export default function OrdersAdminPage() {
                           <p className="text-xs text-[#7a6350]">
                             {item.quantity} × {peso(item.price)}
                             {item.is_spicy && " · Spicy"}
-                            {item.is_vegetarian && " · Vegetarian"}
+                            {item.vegan_option && " · Vegetarian"}
                           </p>
                         </div>
                         <p className="text-sm font-semibold tabular-nums">{peso(item.price * item.quantity)}</p>

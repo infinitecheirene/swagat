@@ -1,206 +1,122 @@
 import { type NextRequest, NextResponse } from "next/server"
+import {
+  getOrderApiUrl,
+  getOrderErrorMessage,
+  resolveOrderId,
+} from "@/lib/order-api"
 
-const LARAVEL_API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+type RouteContext = { params: Promise<{ id: string }> }
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const authToken = request.headers.get("Authorization")
-
-    if (!authToken) {
-      return NextResponse.json({ success: false, message: "Authorization token required" }, { status: 401 })
-    }
-
-    const { id } = await params
-
-    const response = await fetch(`${LARAVEL_API_BASE}/api/orders/${id}`, {
-      method: "GET",
-      headers: {
-        Authorization: authToken,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "X-Admin-Request": "true",
-      },
-    })
-
-    const data = await response.json()
-
-    if (!response.ok) {
-      return NextResponse.json(
-        { success: false, message: data.message || "Failed to fetch order" },
-        { status: response.status },
-      )
-    }
-
-    return NextResponse.json(data, { status: 200 })
-  } catch (error) {
-    console.error("[v0] Error fetching order:", error)
-    return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 })
-  }
+function authorizationError() {
+  return NextResponse.json(
+    { success: false, message: "Authorization token required" },
+    { status: 401 },
+  )
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+function orderLookupError(message: string, status: number) {
+  return NextResponse.json({ success: false, message }, { status })
+}
+
+async function getOrderIdentifier(
+  identifier: string,
+  authorization: string,
+): Promise<string | NextResponse> {
+  const result = await resolveOrderId(identifier, authorization)
+  return "id" in result
+    ? result.id
+    : orderLookupError(result.error.message, result.error.status)
+}
+
+export async function GET(request: NextRequest, { params }: RouteContext) {
+  const authorization = request.headers.get("Authorization")
+  if (!authorization) return authorizationError()
+
   try {
-    const authToken = request.headers.get("Authorization")
+    const { id: identifier } = await params
+    const orderId = await getOrderIdentifier(identifier, authorization)
+    if (orderId instanceof NextResponse) return orderId
 
-    if (!authToken) {
-      console.error("[v0] PATCH /api/orders/[id]: No authorization token provided")
-      return NextResponse.json({ success: false, message: "Authorization token required" }, { status: 401 })
-    }
-
-    const { id } = await params
-    console.log(`[v0] PATCH /api/orders/${id}: Starting request processing`)
-
-    let body
-    try {
-      body = await request.json()
-    } catch (parseError) {
-      console.error("[v0] PATCH /api/orders/[id]: Failed to parse request body:", parseError)
-      return NextResponse.json({ success: false, message: "Invalid JSON in request body" }, { status: 400 })
-    }
-
-    if (!body.status) {
-      console.error("[v0] PATCH /api/orders/[id]: Status field is missing")
-      return NextResponse.json({ success: false, message: "Status is required" }, { status: 400 })
-    }
-
-    const validStatuses = ["pending", "confirmed", "preparing", "ready", "delivered", "cancelled"]
-    if (!validStatuses.includes(body.status)) {
-      console.error(`[v0] PATCH /api/orders/${id}: Invalid status value: ${body.status}`)
-      return NextResponse.json({ success: false, message: "Invalid status value" }, { status: 400 })
-    }
-
-    const laravelUrl = `${LARAVEL_API_BASE}/api/orders/${id}`
-    const requestHeaders = {
-      Authorization: authToken,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "X-Admin-Request": "true",
-    }
-    const requestPayload = { order_status: body.status }
-
-    console.log(`[v0] PATCH /api/orders/${id}: Full Laravel URL:`, laravelUrl)
-    console.log(`[v0] PATCH /api/orders/${id}: Request payload:`, requestPayload)
-
-    let response
-    try {
-      const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 30000)
-
-      console.log(`[v0] PATCH /api/orders/${id}: Making fetch request...`)
-
-      response = await fetch(laravelUrl, {
-        method: "PATCH",
-        headers: requestHeaders,
-        body: JSON.stringify(requestPayload),
-        signal: controller.signal,
-      })
-
-      clearTimeout(timeoutId)
-      console.log(`[v0] PATCH /api/orders/${id}: Fetch completed successfully`)
-    } catch (error) {
-      const err = error as Error
-      console.error(`[v0] PATCH /api/orders/${id}: Fetch failed with error:`, {
-        name: err.name,
-        message: err.message,
-      })
-
-      if (err.name === "AbortError") {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Request timed out - Laravel server may be down or slow",
-            error: "TIMEOUT_ERROR",
-          },
-          { status: 504 },
-        )
-      }
-
-      if (err.message.includes("ECONNREFUSED")) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Cannot connect to Laravel server - check if it's running",
-            error: "CONNECTION_REFUSED",
-          },
-          { status: 503 },
-        )
-      }
-
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Network error: ${err.message}`,
-          error: "NETWORK_ERROR",
-        },
-        { status: 503 },
-      )
-    }
-
-    console.log(`[v0] PATCH /api/orders/${id}: Response received:`, {
-      status: response.status,
-      statusText: response.statusText,
-      ok: response.ok,
+    const response = await fetch(getOrderApiUrl(`orders/${encodeURIComponent(orderId)}`), {
+      headers: {
+        Authorization: authorization,
+        Accept: "application/json",
+      },
+      cache: "no-store",
     })
-
-    let data
-    try {
-      const responseText = await response.text()
-      if (!responseText) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Empty response from Laravel server",
-            error: "EMPTY_RESPONSE",
-          },
-          { status: 502 },
-        )
-      }
-
-      data = JSON.parse(responseText)
-    } catch {
-      console.error(`[v0] PATCH /api/orders/${id}: Failed to parse Laravel response`)
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Invalid JSON response from Laravel server",
-          error: "INVALID_JSON_RESPONSE",
-        },
-        { status: 502 },
-      )
-    }
+    const data: unknown = await response.json().catch(() => null)
 
     if (!response.ok) {
-      console.error(`[v0] PATCH /api/orders/${id}: Laravel API returned ${response.status}`)
       return NextResponse.json(
-        {
-          success: false,
-          message: data.message || "Failed to update order",
-          laravelError: data.error || null,
-          laravelStatus: response.status,
-        },
+        { success: false, message: getOrderErrorMessage(data, "Failed to fetch order") },
         { status: response.status },
       )
     }
 
-    console.log(`[v0] PATCH /api/orders/${id}: Successfully updated order`)
-    return NextResponse.json(data, { status: 200 })
+    return NextResponse.json(data, { status: response.status })
   } catch (error) {
-    const err = error as Error
-    console.error(`[v0] PATCH /api/orders/[id]: Unexpected error in handler:`, {
-      name: err.name,
-      message: err.message,
-    })
+    console.error("Error fetching order:", error)
     return NextResponse.json(
-      {
-        success: false,
-        message: "Internal server error in Next.js API route",
-        error: "INTERNAL_ERROR",
-      },
-      { status: 500 },
+      { success: false, message: "Unable to connect to the order service." },
+      { status: 503 },
     )
   }
 }
 
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return PATCH(request, { params })
+export async function PATCH(request: NextRequest, { params }: RouteContext) {
+  const authorization = request.headers.get("Authorization")
+  if (!authorization) return authorizationError()
+
+  try {
+    const { id: identifier } = await params
+    const orderId = await getOrderIdentifier(identifier, authorization)
+    if (orderId instanceof NextResponse) return orderId
+
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON in request body" },
+        { status: 400 },
+      )
+    }
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { success: false, message: "A valid order update is required." },
+        { status: 400 },
+      )
+    }
+
+    const response = await fetch(getOrderApiUrl(`orders/${encodeURIComponent(orderId)}`), {
+      method: "PATCH",
+      headers: {
+        Authorization: authorization,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
+    })
+    const data: unknown = await response.json().catch(() => null)
+
+    if (!response.ok) {
+      return NextResponse.json(
+        { success: false, message: getOrderErrorMessage(data, "Failed to update order") },
+        { status: response.status },
+      )
+    }
+
+    return NextResponse.json(data, { status: response.status })
+  } catch (error) {
+    console.error("Error updating order:", error)
+    return NextResponse.json(
+      { success: false, message: "Unable to connect to the order service." },
+      { status: 503 },
+    )
+  }
+}
+
+export async function PUT(request: NextRequest, context: RouteContext) {
+  return PATCH(request, context)
 }

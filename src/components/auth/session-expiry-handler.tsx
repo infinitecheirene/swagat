@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { toast } from "sonner"
+import { toast } from "@/hooks/use-toast"
 import { useAuthStore } from "@/store/authStore"
 
 export default function SessionExpiryHandler() {
@@ -10,11 +10,17 @@ export default function SessionExpiryHandler() {
   const router = useRouter()
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn)
   const logout = useAuthStore((state) => state.logout)
+  const hasHandledExpiry = useRef(false)
+
+  useEffect(() => {
+    if (isLoggedIn) hasHandledExpiry.current = false
+  }, [isLoggedIn])
 
   useEffect(() => {
     const handleSessionExpired = () => {
-      if (!isLoggedIn || pathname === "/login" || pathname === "/register") return
+      if (!isLoggedIn || hasHandledExpiry.current || pathname === "/login" || pathname === "/register") return
 
+      hasHandledExpiry.current = true
       logout()
       toast.error("Your session has expired. Please sign in again.", {
         id: "session-expired",

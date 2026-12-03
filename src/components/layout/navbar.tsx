@@ -1,16 +1,39 @@
 "use client";
 
-import { Download, Menu, ShoppingBag, X } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronDown,
+  CircleUserRound,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Settings,
+  ShoppingBag,
+  UserRound,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { useCart } from "../cart-provider";
-
-type BeforeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
+import { useAuthStore } from "@/store/authStore";
+import LoginPage from "@/components/auth/login";
+import RegisterPage from "@/components/auth/register";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const links = [
   { label: "Home", href: "/" },
@@ -21,54 +44,59 @@ const links = [
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { itemCount } = useCart();
   const [open, setOpen] = useState(false);
-  const [installPrompt, setInstallPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
+  const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+  const isAdmin = user?.role?.toLowerCase() === "admin";
+
+  const accountLinks = isAdmin
+    ? [
+        { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        { label: "Settings", href: "/admin/settings", icon: Settings },
+      ]
+    : [
+        { label: "Reservations", href: "/reservation-history", icon: CalendarDays },
+        { label: "My orders", href: "/orders", icon: ShoppingBag },
+        { label: "Settings", href: "/profile", icon: Settings },
+      ];
 
   const isActive = (href: string) =>
     href === "/"
       ? pathname === "/"
       : pathname === href || pathname.startsWith(`${href}/`);
 
-  useEffect(() => {
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    if (standalone) setInstalled(true);
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
 
-    const onPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as BeforeInstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setInstalled(true);
-      setInstallPrompt(null);
-    };
-
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
-
-  const installApp = async () => {
-    if (!installPrompt) {
-      alert(
-        "To install Swagat: open your browser menu and choose “Add to Home Screen” or “Install app”.",
-      );
-      return;
+    try {
+      const token = useAuthStore.getState().token;
+      if (token) {
+        const response = await fetch("/api/auth/logout", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+          console.error("Logout request failed:", response.status);
+        }
+      }
+    } catch (error) {
+      console.error("Unable to reach the logout service:", error);
+    } finally {
+      logout();
+      setOpen(false);
+      router.replace("/login");
+      setLoggingOut(false);
     }
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice.outcome === "accepted") setInstalled(true);
-    setInstallPrompt(null);
   };
 
   return (
+    <>
     <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#250604]/80 backdrop-blur-sm scroll:opacity-20 transition-opacity duration-300">
       <div className="mx-auto grid h-20 max-w-[1500px] grid-cols-[auto_1fr] items-center px-5 md:grid-cols-[1fr_auto_1fr] md:px-10">
         {/* Logo */}
@@ -114,16 +142,19 @@ export default function Navbar() {
         </nav>
 
         {/* Actions */}
-        <div className="flex items-center gap-2 justify-self-end">
+        <div className="flex items-center gap-5 justify-self-end">
+          <Link
+            href="/reservations"
+            className="hidden h-10 items-center bg-[#ff9900] px-5 text-[13px] font-medium uppercase tracking-[0.2em] text-[#0d0d0b] transition-colors hover:bg-white sm:inline-flex"
+          >
+            Reserve
+          </Link>
+
           <Link
             href="/cart"
             aria-label={`Shopping cart with ${itemCount} items`}
             aria-current={pathname === "/cart" ? "page" : undefined}
-            className={`relative inline-flex h-10 w-10 items-center justify-center border transition-colors hover:border-[#ff9900] hover:text-[#ff9900] ${
-              pathname === "/cart"
-                ? "border-[#ff9900] text-[#ff9900]"
-                : "border-white/20"
-            }`}
+            className="relative inline-flex h-10 w-10 items-center justify-center transition-colors hover:text-[#ff9900]"
           >
             <ShoppingBag className="h-4 w-4" />
             {itemCount > 0 && (
@@ -133,25 +164,65 @@ export default function Navbar() {
             )}
           </Link>
 
-          {!installed && (
+          {!isLoggedIn ? (
             <button
               type="button"
-              onClick={installApp}
-              aria-label="Install app"
-              title="Install app"
-              className="hidden h-10 items-center justify-center gap-2 border border-white/20 px-3 text-[13px] uppercase tracking-[0.2em] text-white/80 transition-colors hover:border-[#ff9900] hover:text-[#ff9900] sm:inline-flex"
+              onClick={() => setAuthMode("login")}
+              aria-label="Sign in or create an account"
+              className="inline-flex h-10 w-10 items-center justify-center text-white transition-colors hover:text-[#ff9900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9900]"
             >
-              <Download className="h-4 w-4" />
-              <span className="hidden xl:inline">Install app</span>
+              <CircleUserRound className="h-6 w-6" aria-hidden="true" />
             </button>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Open account menu"
+                  className="inline-flex h-10 items-center justify-center gap-2 border border-white/25 px-3 text-sm text-white transition-colors hover:border-[#ff9900] hover:text-[#ff9900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9900]"
+                >
+                  <UserRound className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden max-w-28 truncate lg:inline">
+                    {user?.name?.split(" ")[0] || "Account"}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="z-[60] min-w-48 border-white/15 bg-[#250604] text-white"
+              >
+                <DropdownMenuLabel className="max-w-56 truncate text-[#c7ad78]">
+                  {user?.name || (isAdmin ? "Admin account" : "My account")}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="bg-white/10" />
+                {accountLinks.map(({ label, href, icon: Icon }) => (
+                  <DropdownMenuItem
+                    key={href}
+                    asChild
+                    className="cursor-pointer focus:bg-white/10 focus:text-[#ff9900]"
+                  >
+                    <Link href={href}>
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      {label}
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator className="bg-white/10" />
+                <DropdownMenuItem
+                  disabled={loggingOut}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    void handleLogout();
+                  }}
+                  className="cursor-pointer text-red-300 focus:bg-white/10 focus:text-red-200"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  {loggingOut ? "Logging out…" : "Logout"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
-
-          <Link
-            href="/reservation"
-            className="hidden h-10 items-center bg-[#ff9900] px-5 text-[13px] font-medium uppercase tracking-[0.2em] text-[#0d0d0b] transition-colors hover:bg-white sm:inline-flex"
-          >
-            Reserve
-          </Link>
 
           <button
             type="button"
@@ -205,22 +276,91 @@ export default function Navbar() {
             >
               Reserve a table
             </Link>
-            {!installed && (
+            {!isLoggedIn ? (
               <button
                 type="button"
                 onClick={() => {
-                  installApp();
                   setOpen(false);
+                  setAuthMode("login");
                 }}
-                className="flex h-12 items-center justify-center gap-2 border border-white/20 text-xs uppercase tracking-[0.2em] text-white/80"
+                className="flex h-12 items-center justify-center border border-white/20 text-xs font-medium uppercase tracking-[0.2em] text-white/85 transition-colors hover:border-[#ff9900] hover:text-[#ff9900]"
               >
-                <Download className="h-4 w-4" />
-                Install app
+                Login
               </button>
+            ) : (
+              <>
+                <p className="border-b border-white/10 pb-2 text-xs uppercase tracking-[0.2em] text-[#c7ad78]">
+                  {isAdmin ? "Admin account" : "My account"}
+                </p>
+                {accountLinks.map(({ label, href, icon: Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setOpen(false)}
+                    className="flex h-11 items-center gap-3 border-b border-white/10 text-sm text-white/80 transition-colors hover:text-[#ff9900]"
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    {label}
+                  </Link>
+                ))}
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => void handleLogout()}
+                  className="flex h-11 items-center gap-3 text-left text-sm text-red-300 transition-colors hover:text-red-200 disabled:opacity-50"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  {loggingOut ? "Logging out…" : "Logout"}
+                </button>
+              </>
             )}
           </div>
         </div>
       </nav>
     </header>
+    <Dialog
+      open={authMode !== null}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) setAuthMode(null);
+      }}
+    >
+      <DialogContent
+        title={
+          authMode === "register"
+            ? "Create your Swagat account"
+            : "Sign in to Swagat"
+        }
+        showCloseButton={false}
+        className="w-[calc(100%-1rem)] max-w-3xl overflow-y-auto border-0 bg-transparent p-0 shadow-none sm:w-[calc(100%-2rem)] sm:max-w-3xl max-h-[calc(100dvh-1rem)]"
+      >
+        <DialogDescription className="sr-only">
+          {authMode === "register"
+            ? "Create a Swagat account to order and manage your reservations."
+            : "Sign in to your Swagat account or create a new account."}
+        </DialogDescription>
+        <DialogClose asChild>
+          <button
+            type="button"
+            aria-label="Close authentication dialog"
+            className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center bg-[#370A06] text-white transition-colors hover:bg-[#54170f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9900]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </DialogClose>
+        {authMode === "register" ? (
+          <RegisterPage
+            isModal
+            onSwitchToLogin={() => setAuthMode("login")}
+          />
+        ) : (
+          <LoginPage
+            isModal
+            onSwitchToRegister={() => setAuthMode("register")}
+            onSuccess={() => setAuthMode(null)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

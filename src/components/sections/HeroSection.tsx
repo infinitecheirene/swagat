@@ -266,7 +266,7 @@ export default function HeroSection() {
                 size="lg"
                 className="w-full bg-[#dc143c] hover:bg-[#b01030] text-white shadow-lg"
               >
-                <Link href="/menu">View Full Menu</Link>
+                <Link href="/menu">Browse Menu</Link>
               </Button>
             </div>
           </div>

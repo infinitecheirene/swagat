@@ -9,8 +9,12 @@ import {
   Phone,
   Check,
   ChevronDown,
-  AlertCircle
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
+import { toast } from "@/hooks/use-toast";
+import { fetchApi } from "@/lib/api";
+import { getUserFriendlyErrorMessage } from "@/lib/errors";
 
 const ROWS = [
   {
@@ -82,12 +86,12 @@ const EMPTY: Record<Key, string> = {
   message: "",
 };
 
-export const controlClass = (invalid: boolean, height = "h-12") =>
+const controlClass = (invalid: boolean, height = "h-12") =>
   `${height} w-full border bg-white/[0.04] px-4 text-[15px] text-white placeholder:text-white/30 transition-colors ` +
   `focus:border-[#ff9900] focus:bg-white/[0.07] focus:outline-none ` +
   (invalid ? "border-[#ff7a6b]" : "border-white/15 hover:border-white/35");
 
-export function Field({
+function Field({
   name,
   label,
   error,
@@ -144,6 +148,8 @@ export default function ContactPage() {
   const [touched, setTouched] = useState<Partial<Record<Key, boolean>>>({});
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const set = (key: Key, value: string) =>
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -155,6 +161,7 @@ export default function ContactPage() {
     id: `contact-${key}`,
     name: key,
     value: values[key],
+    disabled: submitting,
     onChange: (
       e: ChangeEvent<
         HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -165,15 +172,39 @@ export default function ContactPage() {
     "aria-describedby": `contact-${key}-error`,
   });
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (submitting) return;
     setAttempted(true);
     const firstInvalid = KEYS.find((key) => rules[key](values[key]));
     if (firstInvalid)
       return void document.getElementById(`contact-${firstInvalid}`)?.focus();
 
-    // TODO: send `values` to your API / email service here.
-    setSubmitted(true);
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await fetchApi("/api/inquiries", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(values),
+      });
+      setSubmitted(true);
+      toast.success("Message sent", {
+        description: "We received your inquiry and will reply to your email.",
+      });
+    } catch (error) {
+      const message = getUserFriendlyErrorMessage(
+        error,
+        "We couldn’t send your message. Please try again.",
+      );
+      setSubmitError(message);
+      toast.error("Couldn’t send your message", { description: message });
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function reset() {
@@ -181,6 +212,7 @@ export default function ContactPage() {
     setTouched({});
     setAttempted(false);
     setSubmitted(false);
+    setSubmitError(null);
   }
 
   if (submitted)
@@ -371,11 +403,20 @@ export default function ContactPage() {
               />
             </Field>
 
+            {submitError && (
+              <p className="col-span-6 flex items-start gap-2 text-sm text-[#ff7a6b]" role="alert">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {submitError}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="col-span-6 mt-1 h-12 bg-[#ff9900] text-[15px] font-semibold text-[#0d0d0b] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              disabled={submitting}
+              className="col-span-6 mt-1 flex h-12 items-center justify-center gap-2 bg-[#ff9900] text-[15px] font-semibold text-[#0d0d0b] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Send message
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting ? "Sending…" : "Send message"}
             </button>
           </form>
         </div>
