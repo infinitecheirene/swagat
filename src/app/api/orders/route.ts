@@ -18,8 +18,6 @@ export async function GET(request: NextRequest) {
       laravelUrl.searchParams.append(key, value)
     })
 
-    console.log("[API] Fetching orders from:", laravelUrl.toString())
-
     const response = await fetch(laravelUrl.toString(), {
       method: "GET",
       headers: {
@@ -32,7 +30,7 @@ export async function GET(request: NextRequest) {
     const data = await response.json()
 
     if (!response.ok) {
-      console.error("[API] Laravel API error:", data)
+      console.error("[API] Laravel order list request failed:", response.status)
       return NextResponse.json(
         { success: false, message: data.message || "Failed to fetch orders" },
         { status: response.status },
@@ -54,49 +52,50 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: "Authorization token required" }, { status: 401 })
     }
 
-    const body = await request.json()
-
-    console.log("[API] Order request received")
-    console.log("[API] Has receipt_file:", !!body.receipt_file)
-    console.log("[v0] Receipt file size:", body.receipt_file?.length || 0)
-
-    // The Laravel OrderController::store method handles base64 images directly
-    const orderData = {
-      items: body.items,
-      payment_method: body.payment_method,
-      delivery_address: body.delivery_address,
-      delivery_city: body.delivery_city,
-      delivery_zip_code: body.delivery_zip_code,
-      customer_name: body.customer_name,
-      customer_email: body.customer_email,
-      customer_phone: body.customer_phone,
-      notes: body.notes || "",
-      receipt_file: body.receipt_file || null,
+    const contentType = request.headers.get("content-type") || ""
+    const headers: Record<string, string> = {
+      Authorization: authToken,
+      Accept: "application/json",
     }
 
-    console.log("[API] Sending order to Laravel with receipt_file:", !!orderData.receipt_file)
+    let body: BodyInit
+    if (contentType.includes("multipart/form-data")) {
+      body = await request.formData()
+    } else {
+      const data = await request.json()
+      headers["Content-Type"] = "application/json"
+      body = JSON.stringify({
+        items: data.items,
+        delivery_option: data.delivery_option,
+        payment_method: data.payment_method,
+        payment_reference_number: data.payment_reference_number,
+        delivery_address: data.delivery_address,
+        delivery_city: data.delivery_city,
+        delivery_zip_code: data.delivery_zip_code,
+        customer_name: data.customer_name,
+        customer_email: data.customer_email,
+        customer_phone: data.customer_phone,
+        notes: data.notes || "",
+        receipt_file: data.receipt_file || null,
+      })
+    }
 
     const response = await fetch(`${LARAVEL_API_BASE}/api/orders`, {
       method: "POST",
-      headers: {
-        Authorization: authToken,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(orderData),
+      headers,
+      body,
     })
 
     const data = await response.json()
 
     if (!response.ok) {
-      console.error("[API] Laravel API error:", data)
+      console.error("[API] Laravel order creation request failed:", response.status)
       return NextResponse.json(
         { success: false, message: data.message || "Failed to create order", errors: data.errors },
         { status: response.status },
       )
     }
 
-    console.log("[API] Order created successfully")
     return NextResponse.json(data, { status: 201 })
   } catch (error) {
     console.error("[API] Error creating order:", error)

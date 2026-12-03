@@ -19,8 +19,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { AppSidebar } from "@/components/app-sidebar"
 
 interface Announcement {
   id: number
@@ -32,7 +30,6 @@ interface Announcement {
 
 export default function AdminAnnouncementsPage() {
   const { toast } = useToast()
-  const [isMobile, setIsMobile] = useState(false)
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -43,15 +40,6 @@ export default function AdminAnnouncementsPage() {
     content: "",
     isActive: true,
   })
-
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768)
-    }
-    checkMobile()
-    window.addEventListener("resize", checkMobile)
-    return () => window.removeEventListener("resize", checkMobile)
-  }, [])
 
   useEffect(() => {
     fetchAnnouncements()
@@ -246,16 +234,8 @@ export default function AdminAnnouncementsPage() {
   }
 
   return (
-    <SidebarProvider defaultOpen={!isMobile}>
-      <AppSidebar />
-      <div className="flex-1">
-        <div className="flex items-center gap-2 p-4 border-b">
-          <SidebarTrigger />
-          <h1 className="text-lg font-semibold">Announcements</h1>
-        </div>
-
-        <main className="flex-1 overflow-auto p-6">
-          <div className="max-w-6xl mx-auto space-y-6">
+    <div className="min-w-0 p-4 sm:p-6">
+      <div className="max-w-6xl mx-auto space-y-6">
             <div className="flex justify-between items-center">
               <div>
                 <h1 className="text-3xl font-bold flex items-center gap-2">
@@ -411,9 +391,7 @@ export default function AdminAnnouncementsPage() {
                 ))
               )}
             </div>
-          </div>
-        </main>
       </div>
-    </SidebarProvider>
+    </div>
   )
 }

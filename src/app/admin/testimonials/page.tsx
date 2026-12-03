@@ -9,9 +9,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { Trash2, Edit2, Plus, ChevronLeft, ChevronRight } from "lucide-react"
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { AppSidebar } from "@/components/app-sidebar"
-import { useIsMobile } from "@/hooks/use-mobile"
 
 interface Testimonial {
   id: number
@@ -33,7 +30,6 @@ export default function TestimonialsAdmin() {
   const [currentPage, setCurrentPage] = useState(1)
   const [searchTerm, setSearchTerm] = useState("")
   const { toast } = useToast()
-  const isMobile = useIsMobile()
 
   const [formData, setFormData] = useState({
     client_name: "",
@@ -171,14 +167,7 @@ export default function TestimonialsAdmin() {
   }
 
   return (
-    <SidebarProvider defaultOpen={!isMobile}>
-      <AppSidebar />
-      <div className="flex-1">
-        <div className="flex items-center gap-2 p-4 border-b">
-          <SidebarTrigger />
-          <h1 className="text-lg font-semibold">Testimonials</h1>
-        </div>
-        <div className="p-8 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-8 max-w-7xl mx-auto">
           <div className="flex justify-between items-center mb-8">
             <h1 className="text-3xl font-bold">Testimonials Management</h1>
             <Button
@@ -400,8 +389,6 @@ export default function TestimonialsAdmin() {
               )}
             </CardContent>
           </Card>
-        </div>
-      </div>
-    </SidebarProvider>
+    </div>
   )
 }

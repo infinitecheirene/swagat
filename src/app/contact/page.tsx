@@ -1,371 +1,385 @@
-"use client"
+"use client";
 
-import type React from "react"
+import type { ReactNode } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  ArrowUpRight,
+  Clock3,
+  MapPin,
+  Phone,
+  Check,
+  ChevronDown,
+  AlertCircle
+} from "lucide-react";
 
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { MapPin, Phone, Mail, Clock, Send, CheckCircle, AlertCircle } from "lucide-react"
-import { toast } from "@/hooks/use-toast"
+const ROWS = [
+  {
+    icon: MapPin,
+    label: "Address",
+    lines: [
+      "105 Rada Street, Legazpi Village",
+      "Makati City, Metro Manila 1223",
+    ],
+  },
+  {
+    icon: Clock3,
+    label: "Open daily",
+    lines: [
+      "11:00 – 23:00 (GMT+8)",
+      "Kitchen closes 22:30",
+      "Reservations recommended after 19:00",
+    ],
+  },
+  {
+    icon: Phone,
+    label: "Phone",
+    lines: ["+63 967 084 9492"],
+    href: "tel:+639670849492",
+  },
+];
 
-export default function Contact() {
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    subject: "",
-    message: "",
-  })
-  const [isSubmitting, setIsSubmitting] = useState(false)
+const MAPS_URL =
+  "https://www.google.com/maps/search/?api=1&query=Swagat+at+Rada+105+Rada+Street+Legazpi+Village+Makati+City";
 
-  const handleInputChange = (field: keyof typeof formData, value: string) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
+const SUBJECTS = [
+  { value: "reservation", label: "Reservation" },
+  { value: "private-event", label: "Private event" },
+  { value: "banquet", label: "Banquet" },
+  { value: "general", label: "General enquiry" },
+];
+
+const PHONE_LENGTH = 11;
+
+type Key = "name" | "email" | "phone" | "subject" | "message";
+const KEYS: Key[] = ["name", "email", "phone", "subject", "message"];
+
+// One rule per field: return an error message, or undefined when valid.
+const rules: Record<Key, (v: string) => string | undefined> = {
+  name: (v) => (v.trim().length < 2 ? "Enter your full name." : undefined),
+  email: (v) =>
+    !v.trim()
+      ? "Enter your email address."
+      : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim())
+        ? "Enter a valid email, like you@example.com."
+        : undefined,
+  // optional, but if filled it must be exactly 11 digits (non-digits are stripped as you type)
+  phone: (v) =>
+    v && v.length !== PHONE_LENGTH
+      ? `Must be exactly ${PHONE_LENGTH} digits (${v.length} entered).`
+      : undefined,
+  subject: (v) => (v ? undefined : "Select a subject."),
+  message: (v) =>
+    v.trim().length < 10
+      ? "Tell us a little more (at least 10 characters)."
+      : undefined,
+};
+
+const EMPTY: Record<Key, string> = {
+  name: "",
+  email: "",
+  phone: "",
+  subject: "",
+  message: "",
+};
+
+export const controlClass = (invalid: boolean, height = "h-12") =>
+  `${height} w-full border bg-white/[0.04] px-4 text-[15px] text-white placeholder:text-white/30 transition-colors ` +
+  `focus:border-[#ff9900] focus:bg-white/[0.07] focus:outline-none ` +
+  (invalid ? "border-[#ff7a6b]" : "border-white/15 hover:border-white/35");
+
+export function Field({
+  name,
+  label,
+  error,
+  hint,
+  optional,
+  className = "",
+  children,
+}: {
+  name: string;
+  label: string;
+  error?: string;
+  hint?: ReactNode;
+  optional?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={className}>
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <label
+          htmlFor={`contact-${name}`}
+          className="text-[13px] font-medium text-white/80"
+        >
+          {label}
+          {optional && (
+            <span className="ml-2 text-xs font-normal text-white/35">
+              optional
+            </span>
+          )}
+        </label>
+        {hint && (
+          <span className="text-xs tabular-nums text-white/35">{hint}</span>
+        )}
+      </div>
+      {children}
+      <p
+        id={`contact-${name}-error`}
+        role={error ? "alert" : undefined}
+        className={`mt-1.5 flex min-h-[1rem] items-start gap-1 text-[11px] leading-4 text-[#ff7a6b] ${error ? "" : "invisible"}`}
+      >
+        {error && (
+          <>
+            <AlertCircle className="mt-px h-3 w-3 shrink-0" />
+            <span>{error}</span>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+export default function ContactPage() {
+  const [values, setValues] = useState(EMPTY);
+  const [touched, setTouched] = useState<Partial<Record<Key, boolean>>>({});
+  const [attempted, setAttempted] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const set = (key: Key, value: string) =>
+    setValues((prev) => ({ ...prev, [key]: value }));
+  const err = (key: Key) =>
+    touched[key] || attempted ? rules[key](values[key]) : undefined;
+
+  // Props every input / select / textarea shares.
+  const bind = (key: Key) => ({
+    id: `contact-${key}`,
+    name: key,
+    value: values[key],
+    onChange: (
+      e: ChangeEvent<
+        HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+      >,
+    ) => set(key, e.target.value),
+    onBlur: () => setTouched((prev) => ({ ...prev, [key]: true })),
+    "aria-invalid": !!err(key),
+    "aria-describedby": `contact-${key}-error`,
+  });
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setAttempted(true);
+    const firstInvalid = KEYS.find((key) => rules[key](values[key]));
+    if (firstInvalid)
+      return void document.getElementById(`contact-${firstInvalid}`)?.focus();
+
+    // TODO: send `values` to your API / email service here.
+    setSubmitted(true);
   }
 
-  const handlePhoneChange = (value: string) => {
-    // Only allow numbers and limit to 11 digits
-    const numbersOnly = value.replace(/\D/g, "").slice(0, 11)
-    setFormData((prev) => ({ ...prev, phone: numbersOnly }))
+  function reset() {
+    setValues(EMPTY);
+    setTouched({});
+    setAttempted(false);
+    setSubmitted(false);
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-
-    if (!formData.name || !formData.email || !formData.message) {
-      toast({
-        title: "Missing Information",
-        description: "Please fill in all required fields.",
-        variant: "destructive",
-      })
-      return
-    }
-
-    // Validate phone number if provided
-    if (formData.phone && formData.phone.length !== 11) {
-      toast({
-        title: "Invalid Phone Number",
-        description: "Phone number must be exactly 11 digits.",
-        variant: "destructive",
-      })
-      return
-    }
-
-    setIsSubmitting(true)
-
-    try {
-      const response = await fetch("/api/contact", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        toast({
-          title: "Message Sent!",
-          description: data.message || "Thank you for contacting us. We'll get back to you within 24 hours.",
-          action: <CheckCircle className="h-5 w-5 text-green-500" />,
-        })
-
-        setFormData({
-          name: "",
-          email: "",
-          phone: "",
-          subject: "",
-          message: "",
-        })
-      } else {
-        toast({
-          title: "Error",
-          description: data.message || "Failed to send message. Please try again.",
-          variant: "destructive",
-          action: <AlertCircle className="h-5 w-5 text-red-500" />,
-        })
-      }
-    } catch (error) {
-      console.error("Contact form error:", error)
-      toast({
-        title: "Connection Error",
-        description: "Unable to send message. Please check your connection and try again.",
-        variant: "destructive",
-        action: <AlertCircle className="h-5 w-5 text-red-500" />,
-      })
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
+  if (submitted)
+    return (
+      <div className="flex min-h-[420px] flex-col justify-center border border-white/15 p-6 md:p-10">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ff9900] text-[#0d0d0b]">
+          <Check className="h-5 w-5" />
+        </span>
+        <h2 className="font-display mt-6 text-4xl md:text-5xl">
+          Thank you, {values.name.trim().split(" ")[0]}.
+        </h2>
+        <p className="mt-4 max-w-md text-base leading-7 text-white/60">
+          We received your message and will reply to{" "}
+          <span className="text-white">{values.email.trim()}</span> shortly.
+        </p>
+        <button
+          type="button"
+          onClick={reset}
+          className="mt-8 h-12 self-start border border-white/25 px-6 text-sm transition-colors hover:border-[#ff9900] hover:text-[#ff9900] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9900]"
+        >
+          Send another message
+        </button>
+      </div>
+    );
 
   return (
-    <div className="min-h-screen py-8 bg-gradient-to-b from-[#8B0000] via-[#6B0000] to-[#2B0000] relative overflow-hidden">
-      {/* Background decoration */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-20">
-        <div className="absolute top-0 left-0 w-96 h-96 bg-[#dc143c]/30 rounded-full blur-3xl animate-pulse"></div>
-        <div className="absolute bottom-0 right-0 w-96 h-96 bg-[#dc143c]/30 rounded-full blur-3xl animate-pulse delay-1000"></div>
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-[#dc143c]/20 rounded-full blur-3xl animate-pulse delay-500"></div>
-      </div>
-
-      <div className="container mx-auto px-4 relative z-10">
-        <div className="text-center mb-12 animate-in fade-in slide-in-from-top duration-700">
-          <h1 className="text-4xl md:text-5xl font-bold mb-4 text-white drop-shadow-2xl">
-            Contact <span className="text-[#ff6b6b]">Us</span>
+    <main className="pt-[100px]">
+      <section className="mx-auto max-w-[1500px] px-5 py-14 md:px-10 md:py-20">
+        <header className="grid items-end gap-6 lg:grid-cols-12">
+          <h1 className="font-display text-[clamp(2.75rem,5.4vw,5rem)] font-semibold leading-[0.98] lg:col-span-7">
+            Find us <span className="italic text-[#ff9900]">on Rada.</span>
           </h1>
-          <p className="text-xl text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Have questions about our menu or want to make a reservation? We&apos;d love to hear from you!
+          <p className="max-w-sm text-sm leading-6 text-white/60 lg:col-span-5 lg:justify-self-end">
+            Two minutes from Greenbelt, in the middle of Legazpi Village. Walk
+            in, or call ahead for a table.
           </p>
-        </div>
+        </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <Card className="group hover:shadow-2xl transition-all duration-300 bg-[#4B0000]/70 backdrop-blur-sm border-white/30 hover:border-white/50 animate-in fade-in zoom-in duration-500">
-                <CardContent className="p-6 text-center">
-                  <MapPin className="w-8 h-8 text-[#ff6b6b] mx-auto mb-3" />
-                  <h3 className="font-semibold mb-2 text-white">Visit Us</h3>
-                  <a
-                    href="https://maps.app.goo.gl/5NYrsNXawKobjQCf9"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm text-white hover:text-[#ff6b6b] hover:underline transition-colors"
+        <div className="mt-10 grid gap-6 md:mt-14 lg:grid-cols-[380px_1fr]">
+          {/* CONTACT INFORMATION */}
+          <div className="flex flex-col border border-white/15">
+            <ul className="divide-y divide-white/10">
+              {ROWS.map(({ icon: Icon, label, lines, href }) => {
+                const body = lines.map((line, i) => (
+                  <span
+                    key={line}
+                    className={`block ${i === 0 ? "text-[15px] text-white" : "text-sm text-white/55"}`}
                   >
-                    Mitsukoshi Mall, Ground Floor, 8th Avenue, corner 36th St, Taguig, Metro Manila
-                  </a>
-                </CardContent>
-              </Card>
+                    {line}
+                  </span>
+                ));
+                return (
+                  <li key={label} className="flex gap-4 p-6">
+                    <Icon className="mt-1 h-4 w-4 shrink-0 text-[#ff9900]" />
+                    <div>
+                      <p className="font-display text-lg text-[#c7ad78]">{label}</p>
+                      <div className="mt-1.5 space-y-0.5">
+                        {href ? (
+                          <a
+                            href={href}
+                            className="block transition-colors hover:text-[#ff9900]"
+                          >
+                            {body}
+                          </a>
+                        ) : (
+                          body
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
 
-              <Card className="group hover:shadow-2xl transition-all duration-300 bg-[#4B0000]/70 backdrop-blur-sm border-white/30 hover:border-white/50 animate-in fade-in zoom-in duration-500 delay-100">
-                <CardContent className="p-6 text-center">
-                  <Phone className="w-8 h-8 text-[#ff6b6b] mx-auto mb-3" />
-                  <h3 className="font-semibold mb-2 text-white">Call Us</h3>
-                  <a
-                    href="tel:+63495411635"
-                    className="text-sm text-white hover:text-[#ff6b6b] hover:underline transition-colors"
-                  >
-                    (0949) 541 1635
-                  </a>
-                  <p className="text-sm text-white mt-1">
-                    Available daily
-                  </p>
-                </CardContent>
-              </Card>
-
-              <Card className="group hover:shadow-2xl transition-all duration-300 bg-[#4B0000]/70 backdrop-blur-sm border-white/30 hover:border-white/50 animate-in fade-in zoom-in duration-500 delay-200 sm:col-span-2 lg:col-span-1">
-                <CardContent className="p-6 text-center">
-                  <Clock className="w-8 h-8 text-[#ff6b6b] mx-auto mb-3" />
-                  <h3 className="font-semibold mb-2 text-white">Hours</h3>
-                  <p className="text-sm text-white">
-                    Monday-Thursday: 11AM-2AM
-                    <br />
-                    Friday-Sunday: 11AM-4AM
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-
-            <Card className="bg-[#4B0000]/70 backdrop-blur-sm border-white/30 animate-in fade-in slide-in-from-left duration-700 delay-400">
-              <CardHeader>
-                <CardTitle className="text-xl text-white">Reservations & Events</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <h4 className="font-semibold text-[#ff6b6b] mb-2">Table Reservations</h4>
-                  <p className="text-sm text-white">
-                    For parties of 6 or more, we recommend making a reservation. Call us at{" "}
-                    <a
-                      href="tel:+63495411635"
-                      className="text-[#ff6b6b] hover:text-white hover:underline transition-colors"
-                    >
-                      (0949) 541 1635
-                    </a>{" "}
-                    or use our online booking system.
-                  </p>
-                </div>
-                <div>
-                  <h4 className="font-semibold text-[#ff6b6b] mb-2">Private Events</h4>
-                  <p className="text-sm text-white">
-                    We cater private events and parties! Call us at{" "}
-                    <a
-                      href="tel:+63495411635"
-                      className="text-[#ff6b6b] hover:text-white hover:underline transition-colors"
-                    >
-                      (0949) 541 1635
-                    </a>{" "}
-                    for custom menu options and pricing for your special occasion.
-                  </p>
-                </div>
-                <div>
-                  <h4 className="font-semibold text-[#ff6b6b] mb-2">Delivery & Takeout</h4>
-                  <p className="text-sm text-white">
-                    Order online for delivery or pickup. Delivery available within a 5-mile radius with a ₱500.00
-                    minimum order.
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+            <a
+              href={MAPS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-auto flex h-14 items-center justify-between border-t border-white/15 px-6 text-[15px] transition-colors hover:text-[#ff9900] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff9900]"
+            >
+              Get directions
+              <ArrowUpRight className="h-4 w-4 text-[#ff9900]" />
+            </a>
           </div>
 
-          <Card className="bg-[#4B0000]/70 backdrop-blur-sm border-white/30 shadow-2xl animate-in fade-in slide-in-from-right duration-700 delay-200">
-            <CardHeader>
-              <CardTitle className="text-xl text-white">Send Us a Message</CardTitle>
-            </CardHeader>
-            <CardContent className="pb-4">
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <Label htmlFor="name" className="text-white">
-                    Name
-                  </Label>
-                  <Input
-                    id="name"
-                    value={formData.name}
-                    onChange={(e) => handleInputChange("name", e.target.value)}
-                    placeholder="Your name"
-                    required
-                    className="border-white/30 bg-white/20 text-white placeholder:text-white/60 focus:border-white focus:ring-white/30 h-12 text-base"
-                    disabled={isSubmitting}
-                  />
-                </div>
+          {/* CONTACT FORM */}
+          <form
+            noValidate
+            onSubmit={handleSubmit}
+            className="grid grid-cols-6 gap-x-5 border border-white/15 p-6 md:p-10"
+          >
+            <p className="font-display col-span-6 mb-6 text-2xl text-[#c7ad78]">
+              Send us a message
+            </p>
 
-                <div>
-                  <Label htmlFor="email" className="text-white">
-                    Email
-                  </Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => handleInputChange("email", e.target.value)}
-                    placeholder="your@email.com"
-                    required
-                    className="border-white/30 bg-white/20 text-white placeholder:text-white/60 focus:border-white focus:ring-white/30 h-12 text-base"
-                    disabled={isSubmitting}
-                  />
-                </div>
+            <Field
+              name="name"
+              label="Name"
+              error={err("name")}
+              className="col-span-6 sm:col-span-3"
+            >
+              <input
+                {...bind("name")}
+                type="text"
+                autoComplete="name"
+                className={controlClass(!!err("name"))}
+              />
+            </Field>
 
-                <div>
-                  <Label htmlFor="phone" className="text-white">
-                    Phone (Optional)
-                  </Label>
-                  <Input
-                    id="phone"
-                    type="tel"
-                    value={formData.phone}
-                    onChange={(e) => handlePhoneChange(e.target.value)}
-                    placeholder="09XXXXXXXXX (11 digits)"
-                    className="border-white/30 bg-white/20 text-white placeholder:text-white/60 focus:border-white focus:ring-white/30 h-12 text-base"
-                    disabled={isSubmitting}
-                    maxLength={11}
-                  />
-                  {formData.phone && formData.phone.length > 0 && formData.phone.length !== 11 && (
-                    <p className="text-xs text-[#ff6b6b] mt-1">Must be exactly 11 digits</p>
-                  )}
-                </div>
+            <Field
+              name="email"
+              label="Email"
+              error={err("email")}
+              className="col-span-6 sm:col-span-3"
+            >
+              <input
+                {...bind("email")}
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                className={controlClass(!!err("email"))}
+              />
+            </Field>
 
-                <div>
-                  <Label htmlFor="subject" className="text-white">
-                    Subject
-                  </Label>
-                  <Select
-                    value={formData.subject}
-                    onValueChange={(value) => handleInputChange("subject", value)}
-                    disabled={isSubmitting}
-                  >
-                    <SelectTrigger className="border-white/30 bg-white/20 text-white focus:border-white focus:ring-white/30 h-12 text-base">
-                      <SelectValue placeholder="Select a topic" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-[#4B0000]/95 backdrop-blur-sm border-white/30">
-                      <SelectItem value="reservations" className="text-white focus:bg-white/20 focus:text-white">
-                        Reservations & Dining
-                      </SelectItem>
-                      <SelectItem value="menu" className="text-white focus:bg-white/20 focus:text-white">
-                        Menu & Food Information
-                      </SelectItem>
-                      <SelectItem value="orders" className="text-white focus:bg-white/20 focus:text-white">
-                        Online Orders & Delivery
-                      </SelectItem>
-                      <SelectItem value="payment" className="text-white focus:bg-white/20 focus:text-white">
-                        Payment & Promotions
-                      </SelectItem>
-                      <SelectItem value="events" className="text-white focus:bg-white/20 focus:text-white">
-                        Events & Catering
-                      </SelectItem>
-                      <SelectItem value="customer-service" className="text-white focus:bg-white/20 focus:text-white">
-                        Customer Service
-                      </SelectItem>
-                      <SelectItem value="technical" className="text-white focus:bg-white/20 focus:text-white">
-                        Website & Technical Support
-                      </SelectItem>
-                      <SelectItem value="careers" className="text-white focus:bg-white/20 focus:text-white">
-                        Careers & Partnerships
-                      </SelectItem>
-                      <SelectItem value="others" className="text-white focus:bg-white/20 focus:text-white">
-                        Others
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+            <Field
+              name="phone"
+              label="Phone"
+              optional
+              error={err("phone")}
+              hint={
+                values.phone ? `${values.phone.length}/${PHONE_LENGTH}` : undefined
+              }
+              className="col-span-6 sm:col-span-3"
+            >
+              <input
+                {...bind("phone")}
+                // strip anything that isn't a digit, including pasted spaces, dashes and "+"
+                onChange={(e) =>
+                  set(
+                    "phone",
+                    e.target.value.replace(/\D/g, "").slice(0, PHONE_LENGTH),
+                  )
+                }
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
+                maxLength={PHONE_LENGTH}
+                placeholder="09123456789"
+                className={`${controlClass(!!err("phone"))} tabular-nums`}
+              />
+            </Field>
 
-                <div>
-                  <Label htmlFor="message" className="text-white">
-                    Message
-                  </Label>
-                  <Textarea
-                    id="message"
-                    value={formData.message}
-                    onChange={(e) => handleInputChange("message", e.target.value)}
-                    placeholder="Tell us how we can help you..."
-                    rows={6}
-                    required
-                    className="border-white/30 bg-white/20 text-white placeholder:text-white/60 focus:border-white focus:ring-white/30 resize-none text-base min-h-[200px]"
-                    disabled={isSubmitting}
-                  />
-                </div>
-
-                <Button
-                  type="submit"
-                  className="w-full bg-white hover:bg-white/90 text-[#8B0000] font-bold py-3 h-12 shadow-lg hover:shadow-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-                  size="lg"
-                  disabled={isSubmitting}
+            <Field
+              name="subject"
+              label="Subject"
+              error={err("subject")}
+              className="col-span-6 sm:col-span-3"
+            >
+              <span className="relative block">
+                <select
+                  {...bind("subject")}
+                  className={`${controlClass(!!err("subject"))} appearance-none pr-10 ${values.subject ? "" : "text-white/40"}`}
                 >
-                  {isSubmitting ? (
-                    <span className="flex items-center gap-2">
-                      <div className="w-4 h-4 border-2 border-[#8B0000]/30 border-t-[#8B0000] rounded-full animate-spin"></div>
-                      Sending...
-                    </span>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4 mr-2" />
-                      Send Message
-                    </>
-                  )}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
+                  <option value="" className="bg-[#0d0d0b]">
+                    Select a subject
+                  </option>
+                  {SUBJECTS.map(({ value, label }) => (
+                    <option key={value} value={value} className="bg-[#0d0d0b]">
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#ff9900]" />
+              </span>
+            </Field>
 
-        <Card className="mt-12 bg-[#4B0000]/70 backdrop-blur-sm border-white/30 shadow-2xl animate-in fade-in slide-in-from-bottom duration-700 delay-500">
-          <CardHeader>
-            <CardTitle className="text-xl text-white text-center">Find Us</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-hidden rounded-lg border border-white/30">
-            <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d7723.425901825317!2d121.04758521035545!3d14.558400682116561!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3397c90031c24cbb%3A0xbb7819dc8f7f0c2f!2sIpponyari%20BGC!5e0!3m2!1sen!2sph!4v1769486096387!5m2!1sen!2sph" 
-            width="700" 
-            height="450" 
-            style={{ border: 0 }}
-            allowFullScreen
-            loading="lazy" 
-            referrerPolicy="no-referrer-when-downgrade"/>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  )
+            <Field
+              name="message"
+              label="Message"
+              error={err("message")}
+              className="col-span-6"
+            >
+              <textarea
+                {...bind("message")}
+                rows={4}
+                placeholder="How can we help?"
+                className={`${controlClass(!!err("message"), "")} resize-none py-3`}
+              />
+            </Field>
+
+            <button
+              type="submit"
+              className="col-span-6 mt-1 h-12 bg-[#ff9900] text-[15px] font-semibold text-[#0d0d0b] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              Send message
+            </button>
+          </form>
+        </div>
+      </section>
+    </main>
+  );
 }

@@ -12,7 +12,6 @@ interface Product {
   price: number
   category: string
   image_url: string
-  is_featured: boolean
 }
 
 export default function HeroSection() {

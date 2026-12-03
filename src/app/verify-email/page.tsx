@@ -1,121 +1,187 @@
 "use client"
 
-import { useEffect, useState, Suspense } from "react"
-import { useSearchParams, useRouter } from "next/navigation"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { CheckCircle, XCircle, Loader2 } from "lucide-react"
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
+import { CheckCircle2, Loader2, MailWarning } from "lucide-react"
+
+type Status = "loading" | "success" | "error"
+
+const REDIRECT_SECONDS = 5
+
+const primaryLink =
+  "inline-flex h-12 w-full items-center justify-center bg-[#ff9900] px-7 text-xs font-semibold uppercase tracking-[0.14em] text-[#120302] transition hover:bg-[#f3e8d6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#370a06] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f3e8d6]"
+const secondaryLink =
+  "inline-flex h-12 w-full items-center justify-center border border-[#370a06]/30 px-7 text-xs font-semibold uppercase tracking-[0.14em] text-[#370a06] transition hover:border-[#370a06] hover:bg-[#370a06] hover:text-[#f3e8d6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#370a06] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f3e8d6]"
+
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden bg-[#120302] px-5 py-24 text-[#370a06]">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-cover bg-center opacity-25"
+        style={{ backgroundImage: "url('/hero-banner.png')" }}
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-gradient-to-b from-[#120302]/70 via-[#120302]/85 to-[#120302]"
+      />
+
+      <section className="w-full max-w-md border border-[#c7ad78]/40 bg-[#f3e8d6] shadow-2xl">
+        <header className="border-b border-[#370a06]/10 px-8 py-5 text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#9b552d]">
+            Swagat at Rada
+          </p>
+        </header>
+        <div className="px-8 pb-9 pt-8 text-center sm:px-10">{children}</div>
+      </section>
+    </main>
+  )
+}
+
+function Message({
+  icon,
+  title,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  children: ReactNode
+}) {
+  return (
+    <div role="status" aria-live="polite">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center border border-[#370a06]/15 bg-[#fffdf8]">
+        {icon}
+      </div>
+      <h1 className="font-display mt-6 text-3xl uppercase leading-tight text-[#370a06] sm:text-4xl">
+        {title}
+      </h1>
+      <div className="mt-3 space-y-2 text-sm leading-7 text-[#2a0d09]/75">{children}</div>
+    </div>
+  )
+}
 
 function VerifyEmailContent() {
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
-  const [message, setMessage] = useState('')
+  const [status, setStatus] = useState<Status>("loading")
+  const [message, setMessage] = useState("")
+  const [secondsLeft, setSecondsLeft] = useState(REDIRECT_SECONDS)
+
   const searchParams = useSearchParams()
   const router = useRouter()
-  const token = searchParams.get('token')
+  const token = searchParams.get("token")
+
+  // A verification token can only be used once, and React Strict Mode runs
+  // effects twice in development, so make sure we only call the API once.
+  const requestedToken = useRef<string | null>(null)
 
   useEffect(() => {
     if (!token) {
-      setStatus('error')
-      setMessage('Invalid verification link. No token provided.')
+      setStatus("error")
+      setMessage("This link is missing its verification code. Open the link from your email again.")
       return
     }
+    if (requestedToken.current === token) return
+    requestedToken.current = token
 
     const verifyEmail = async () => {
       try {
-        const response = await fetch(`/api/auth/verify-email?token=${token}`)
+        const response = await fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}`)
         const data = await response.json()
 
         if (data.success) {
-          setStatus('success')
-          setMessage(data.message || 'Email verified successfully!')
-          
-          setTimeout(() => {
-            router.push('/login')
-          }, 3000)
+          setStatus("success")
+          setMessage(data.message || "Your email address is verified.")
         } else {
-          setStatus('error')
-          setMessage(data.message || 'Email verification failed.')
+          setStatus("error")
+          setMessage(data.message || "We couldn’t verify your email. The link may have expired.")
         }
-      } catch (error) {
-        setStatus('error')
-        setMessage('An error occurred during verification. Please try again.')
+      } catch {
+        setStatus("error")
+        setMessage("We couldn’t reach the server. Check your connection and try the link again.")
       }
     }
 
-    verifyEmail()
-  }, [token, router])
+    void verifyEmail()
+  }, [token])
+
+  // Countdown, then send the customer to log in
+  useEffect(() => {
+    if (status !== "success") return
+
+    if (secondsLeft <= 0) {
+      router.push("/login")
+      return
+    }
+    const id = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000)
+    return () => window.clearTimeout(id)
+  }, [status, secondsLeft, router])
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-black via-orange-900 to-yellow-900 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md bg-white shadow-2xl border-4 border-orange-400 overflow-hidden p-0">
-        <div className="text-center bg-gradient-to-r from-orange-500 to-yellow-500 px-6 py-4">
-          <h1 className="text-3xl text-white font-bold m-0">Email Verification</h1>
-        </div>
-        <CardContent className="py-0 pt-6 text-center">
-          {status === 'loading' && (
-            <div className="space-y-4">
-              <Loader2 className="w-16 h-16 text-orange-500 animate-spin mx-auto" />
-              <p className="text-lg text-gray-700">Verifying your email...</p>
-            </div>
-          )}
+    <Shell>
+      {status === "loading" && (
+        <Message
+          icon={<Loader2 className="h-8 w-8 animate-spin text-[#9b552d]" aria-hidden="true" />}
+          title="Verifying"
+        >
+          <p>Checking your email link. This only takes a moment.</p>
+        </Message>
+      )}
 
-          {status === 'success' && (
-            <div className="space-y-4">
-              <CheckCircle className="w-16 h-16 text-green-500 mx-auto" />
-              <h2 className="text-2xl font-bold text-green-600">Success!</h2>
-              <p className="text-gray-700">{message}</p>
-              <p className="text-sm text-gray-500">Redirecting to login...</p>
-              <Link href="/login">
-                <Button className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-400 hover:to-orange-400 text-black font-bold">
-                  Go to Login
-                </Button>
-              </Link>
-            </div>
-          )}
+      {status === "success" && (
+        <>
+          <Message
+            icon={<CheckCircle2 className="h-8 w-8 text-[#4d6b3a]" aria-hidden="true" />}
+            title="Email verified"
+          >
+            <p>{message}</p>
+            <p className="text-xs text-[#2a0d09]/55">
+              Taking you to log in in {secondsLeft} {secondsLeft === 1 ? "second" : "seconds"}.
+            </p>
+          </Message>
+          <div className="mt-8">
+            <Link href="/login" className={primaryLink}>
+              Log in now
+            </Link>
+          </div>
+        </>
+      )}
 
-          {status === 'error' && (
-            <div className="space-y-4">
-              <XCircle className="w-16 h-16 text-red-500 mx-auto" />
-              <h2 className="text-2xl font-bold text-red-600">Verification Failed</h2>
-              <p className="text-gray-700">{message}</p>
-              <div className="space-x-2">
-                <Link href="/login">
-                  <Button variant="outline" className="border-orange-400 text-orange-600 hover:bg-orange-50">
-                    Go to Login
-                  </Button>
-                </Link>
-                <Link href="/register">
-                  <Button className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-400 hover:to-orange-400 text-black font-bold">
-                    Register Again
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+      {status === "error" && (
+        <>
+          <Message
+            icon={<MailWarning className="h-8 w-8 text-[#9b2c1f]" aria-hidden="true" />}
+            title="Couldn’t verify"
+          >
+            <p>{message}</p>
+          </Message>
+          <div className="mt-8 flex flex-col gap-3">
+            <Link href="/register" className={primaryLink}>
+              Register again
+            </Link>
+            <Link href="/login" className={secondaryLink}>
+              Go to log in
+            </Link>
+          </div>
+        </>
+      )}
+    </Shell>
   )
 }
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gradient-to-br from-black via-orange-900 to-yellow-900 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md bg-white shadow-2xl border-4 border-orange-400 overflow-hidden p-0">
-          <div className="text-center bg-gradient-to-r from-orange-500 to-yellow-500 px-6 py-4">
-            <h1 className="text-3xl text-white font-bold m-0">Email Verification</h1>
-          </div>
-          <CardContent className="py-0 pt-6 text-center">
-            <div className="space-y-4">
-              <Loader2 className="w-16 h-16 text-orange-500 animate-spin mx-auto" />
-              <p className="text-lg text-gray-700">Loading...</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <Shell>
+          <Message
+            icon={<Loader2 className="h-8 w-8 animate-spin text-[#9b552d]" aria-hidden="true" />}
+            title="Loading"
+          >
+            <p>Getting things ready.</p>
+          </Message>
+        </Shell>
+      }
+    >
       <VerifyEmailContent />
     </Suspense>
   )

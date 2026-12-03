@@ -2,13 +2,9 @@
 
 import type React from "react"
 import { useEffect } from "react"
-import { Toaster } from "@/components/ui/toaster"
-import { Toaster as SonnerToaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import Header from "@/components/layout/Header"
-import Footer from "@/components/layout/Footer"
-import OppaLoader from "@/components/oppa-loader"
+import Footer from "@/components/layout/footer"
 import { usePathname } from "next/navigation"
 import FloatingSocialMedia from "@/components/FloatingSocialMedia"
 import CustomerServiceChatbot from "@/components/CustomerServiceChatbot"
@@ -33,18 +29,14 @@ export default function ClientLayout({
 
   return (
     <>
-      <OppaLoader />
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <div className="min-h-screen flex flex-col">
-            {showHeader && <Header />}
             <main className="flex-1">{children}</main>
             <Footer />
           </div>
           <FloatingSocialMedia />
           <CustomerServiceChatbot />
-          <Toaster />
-          <SonnerToaster />
         </TooltipProvider>
       </QueryClientProvider>
     </>

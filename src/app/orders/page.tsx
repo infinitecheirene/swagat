@@ -20,7 +20,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { apiClient } from "@/lib/api"
-import type { Order } from "@/types"
+import type { Order, User as UserData } from "@/types"
 import { toast } from "@/hooks/use-toast"
 import {
   AlertDialog,
@@ -48,15 +48,24 @@ interface Event {
   updated_at?: string
 }
 
+interface Reservation {
+  id: number
+  name: string
+  date: string
+  time: string
+  guests: number
+  status?: string
+}
+
 const Orders = () => {
   const [orders, setOrders] = useState<Order[]>([])
   const [events, setEvents] = useState<Event[]>([])
-  const [reservations, setReservations] = useState<any[]>([])
+  const [reservations, setReservations] = useState<Reservation[]>([])
   const [filteredOrders, setFilteredOrders] = useState<Order[]>([])
   const [filteredEvents, setFilteredEvents] = useState<Event[]>([])
-  const [filteredReservations, setFilteredReservations] = useState<any[]>([])
+  const [filteredReservations, setFilteredReservations] = useState<Reservation[]>([])
   const [loading, setLoading] = useState(true)
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<Pick<UserData, "id" | "name"> | null>(null)
   const [activeTab, setActiveTab] = useState<"orders" | "events" | "reservations">("orders")
   const [activeFilter, setActiveFilter] = useState<string>("all")
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null)
@@ -76,7 +85,7 @@ const Orders = () => {
 
       if (userData) {
         try {
-          setUser(JSON.parse(userData))
+          setUser(JSON.parse(userData) as Pick<UserData, "id" | "name">)
         } catch (error) {
           console.error("Error parsing user data:", error)
         }
@@ -122,8 +131,10 @@ const Orders = () => {
             },
           })
           if (reservationsResponse.ok) {
-            const reservationsData = await reservationsResponse.json()
-            const resData = Array.isArray(reservationsData) ? reservationsData : reservationsData.data || []
+            const reservationsData: unknown = await reservationsResponse.json()
+            const resData = Array.isArray(reservationsData)
+              ? (reservationsData as Reservation[])
+              : (reservationsData as { data?: Reservation[] }).data || []
             setReservations(resData)
             setFilteredReservations(resData)
           }
@@ -213,11 +224,11 @@ const Orders = () => {
       } else {
         throw new Error(data.message || "Failed to cancel order")
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error cancelling order:", error)
       toast({
         title: "Cancellation Failed",
-        description: error.message || "Failed to cancel order. Please try again.",
+        description: error instanceof Error ? error.message : "Failed to cancel order. Please try again.",
         variant: "destructive",
       })
     } finally {
@@ -594,6 +605,14 @@ const Orders = () => {
                       <div className="flex justify-between">
                         <span className="text-gray-500">Items</span>
                         <span className="text-gray-900">{order.items?.length || 0} items</span>
+                      </div>
+                      <div className="flex justify-between gap-4">
+                        <span className="text-gray-500">Payment reference</span>
+                        <span className="break-all text-right text-gray-900">{order.payment_reference_number || "—"}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Payment receipt</span>
+                        <span className="text-gray-900">{order.has_receipt ? "Uploaded" : "Not uploaded"}</span>
                       </div>
                       <div className="flex justify-between font-semibold">
                         <span className="text-gray-700">Total</span>

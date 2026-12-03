@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 
 const LARAVEL_API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authToken = request.headers.get("Authorization")
 
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       return NextResponse.json({ success: false, message: "Authorization token required" }, { status: 401 })
     }
 
-    const { id } = params
+    const { id } = await params
 
     const response = await fetch(`${LARAVEL_API_BASE}/api/orders/${id}`, {
       method: "GET",
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authToken = request.headers.get("Authorization")
 
@@ -47,7 +47,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       return NextResponse.json({ success: false, message: "Authorization token required" }, { status: 401 })
     }
 
-    const { id } = params
+    const { id } = await params
     console.log(`[v0] PATCH /api/orders/${id}: Starting request processing`)
 
     let body
@@ -57,8 +57,6 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       console.error("[v0] PATCH /api/orders/[id]: Failed to parse request body:", parseError)
       return NextResponse.json({ success: false, message: "Invalid JSON in request body" }, { status: 400 })
     }
-
-    console.log(`[v0] PATCH /api/orders/${id}: Request body:`, body)
 
     if (!body.status) {
       console.error("[v0] PATCH /api/orders/[id]: Status field is missing")
@@ -84,8 +82,6 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     console.log(`[v0] PATCH /api/orders/${id}: Request payload:`, requestPayload)
 
     let response
-    let fetchError = null
-
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 30000)
@@ -102,7 +98,6 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       clearTimeout(timeoutId)
       console.log(`[v0] PATCH /api/orders/${id}: Fetch completed successfully`)
     } catch (error) {
-      fetchError = error
       const err = error as Error
       console.error(`[v0] PATCH /api/orders/${id}: Fetch failed with error:`, {
         name: err.name,
@@ -150,8 +145,6 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     let data
     try {
       const responseText = await response.text()
-      console.log(`[v0] PATCH /api/orders/${id}: Raw response text:`, responseText)
-
       if (!responseText) {
         return NextResponse.json(
           {
@@ -164,8 +157,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       }
 
       data = JSON.parse(responseText)
-      console.log(`[v0] PATCH /api/orders/${id}: Parsed response data:`, data)
-    } catch (parseError) {
+    } catch {
       console.error(`[v0] PATCH /api/orders/${id}: Failed to parse Laravel response`)
       return NextResponse.json(
         {
@@ -178,7 +170,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     }
 
     if (!response.ok) {
-      console.error(`[v0] PATCH /api/orders/${id}: Laravel API returned error:`, data)
+      console.error(`[v0] PATCH /api/orders/${id}: Laravel API returned ${response.status}`)
       return NextResponse.json(
         {
           success: false,
@@ -209,6 +201,6 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
 }
 
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   return PATCH(request, { params })
 }

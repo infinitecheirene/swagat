@@ -1,167 +1,102 @@
-"use client"
-import { useState } from "react"
-import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { MapPin, Phone, Mail, HelpCircle, Instagram, Facebook, Twitter } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import Image from "next/image"
-import { SupportModal } from "@/components/support-modal"
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 
-const Footer = () => {
-  const pathname = usePathname()
-  const [isSupportModalOpen, setIsSupportModalOpen] = useState(false)
+const mapsUrl =
+  "https://www.google.com/maps/search/?api=1&query=Swagat+at+Rada+105+Rada+Street+Legazpi+Village+Makati+City";
 
-  if (pathname.startsWith("/admin")) {
-    return null
-  }
+const labelClass =
+  "text-xs font-semibold uppercase tracking-[0.2em] text-[#ff9900]";
+const linkClass =
+  "inline-flex items-center gap-1.5 underline decoration-[#f3e8d6]/30 underline-offset-4 transition-colors hover:text-[#ff9900] hover:decoration-[#ff9900]";
 
+export default function Footer() {
   return (
-    <>
-      <footer className="bg-gradient-to-b from-[#f5ebe0] to-[#ede0d4] text-gray-800 border-t border-[#dc143c]/20">
-        <div className="container mx-auto px-4 py-16">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
-            {/* Logo + Description */}
-            <div className="space-y-5">
-              <div className="flex items-center space-x-3">
-                <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-white/80 p-0.5 shadow-md border border-[#dc143c]/20">
-                  <div className="w-full h-full bg-white/80 rounded-lg flex items-center justify-center">
-                    <Image src="/logoippon.png" alt="Ipponyari Logo" fill className="object-contain p-1" />
-                  </div>
-                </div>
-                <div>
-                  <span className="text-2xl font-bold text-gray-900 tracking-wide">IPPONYARI</span>
-                  <p className="text-sm text-[#dc143c] tracking-widest font-medium">JAPANESE RESTAURANT</p>
-                </div>
-              </div>
-              <p className="text-gray-700 text-sm leading-relaxed">
-                Experience authentic Japanese cuisine crafted with precision and passion. Our master chefs bring the
-                finest flavors of Japan to your table.
-              </p>
-              <div className="flex gap-3 pt-2">
-                <Link
-                  href="https://www.instagram.com/ipponyari/?hl=en"
-                  className="w-10 h-10 rounded-full bg-white/60 hover:bg-[#dc143c] flex items-center justify-center transition-all duration-300 group border border-[#dc143c]/20 hover:border-[#dc143c]"
-                >
-                  <Instagram className="w-5 h-5 text-gray-700 group-hover:text-white" />
-                </Link>
-                <Link
-                  href="https://www.facebook.com/ipponyarijapresto"
-                  className="w-10 h-10 rounded-full bg-white/60 hover:bg-[#dc143c] flex items-center justify-center transition-all duration-300 group border border-[#dc143c]/20 hover:border-[#dc143c]"
-                >
-                  <Facebook className="w-5 h-5 text-gray-700 group-hover:text-white" />
-                </Link>
-               
-              </div>
-            </div>
-
-            {/* Quick Links */}
-            <div className="space-y-5">
-              <h3 className="text-lg font-bold text-gray-900 border-b border-[#dc143c]/30 pb-3">Quick Links</h3>
-              <nav className="flex flex-col space-y-3">
-                <Link
-                  href="/"
-                  className="text-gray-700 hover:text-[#dc143c] hover:translate-x-1 transition-all text-sm flex items-center gap-2"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#dc143c]" />
-                  Home
-                </Link>
-                <Link
-                  href="/menu"
-                  className="text-gray-700 hover:text-[#dc143c] hover:translate-x-1 transition-all text-sm flex items-center gap-2"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#dc143c]" />
-                  Menu
-                </Link>
-                <Link
-                  href="/about"
-                  className="text-gray-700 hover:text-[#dc143c] hover:translate-x-1 transition-all text-sm flex items-center gap-2"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#dc143c]" />
-                  About Us
-                </Link>
-                <Link
-                  href="/reservations"
-                  className="text-gray-700 hover:text-[#dc143c] hover:translate-x-1 transition-all text-sm flex items-center gap-2"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#dc143c]" />
-                  Reservations
-                </Link>
-                <Link
-                  href="/contact"
-                  className="text-gray-700 hover:text-[#dc143c] hover:translate-x-1 transition-all text-sm flex items-center gap-2"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#dc143c]" />
-                  Contact
-                </Link>
-              </nav>
-            </div>
-
-            {/* Contact Info */}
-            <div className="space-y-5">
-              <h3 className="text-lg font-bold text-gray-900 border-b border-[#dc143c]/30 pb-3">Contact Info</h3>
-              <div className="space-y-4 text-sm">
-                <Link
-                  href="https://www.google.com/maps"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-start space-x-3 hover:text-[#dc143c] transition-colors text-gray-700 group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-white/70 flex items-center justify-center flex-shrink-0 group-hover:bg-[#dc143c]/20 transition-colors border border-[#dc143c]/10">
-                    <MapPin className="h-4 w-4 text-[#dc143c]" />
-                  </div>
-                  <span className="pt-1.5">Santa Rosa-tagaytay Road, Santa Rosa, Philippines</span>
-                </Link>
-
-                <Link
-                  href="tel:(049) 541 1635"
-                  className="flex items-start space-x-3 hover:text-[#dc143c] transition-colors text-gray-700 group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-white/70 flex items-center justify-center flex-shrink-0 group-hover:bg-[#dc143c]/20 transition-colors border border-[#dc143c]/10">
-                    <Phone className="h-4 w-4 text-[#dc143c]" />
-                  </div>
-                  <span className="pt-1.5">(049) 541 1635</span>
-                </Link>
-
-                <Link
-                  href="mailto:info@ipponyari.jp"
-                  className="flex items-start space-x-3 hover:text-[#dc143c] transition-colors text-gray-700 group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-white/70 flex items-center justify-center flex-shrink-0 group-hover:bg-[#dc143c]/20 transition-colors border border-[#dc143c]/10">
-                    <Mail className="h-4 w-4 text-[#dc143c]" />
-                  </div>
-                  <span className="pt-1.5">info@ipponyari.jp</span>
-                </Link>
-              </div>
-            </div>
-
-            {/* Support Section */}
-            <div className="space-y-5">
-              <h3 className="text-lg font-bold text-gray-900 border-b border-[#dc143c]/30 pb-3">Support</h3>
-              <p className="text-gray-700 text-sm leading-relaxed">
-                Need help? Our support team is ready to assist you with reservations, orders, or any questions.
-              </p>
-              <Button 
-                onClick={() => setIsSupportModalOpen(true)}
-                className="w-full bg-[#dc143c] hover:bg-[#b01030] text-white font-semibold flex items-center justify-center gap-2 shadow-md transition-all duration-300 py-5"
-              >
-                <HelpCircle className="h-5 w-5" />
-                Get Support
-              </Button>
-              <div className="bg-white/50 rounded-xl p-4 border border-[#dc143c]/20">
-                <p className="text-xs text-[#dc143c] font-semibold mb-2">OPENING HOURS</p>
-                <p className="text-gray-800 text-sm">Mon - Sun: 11:00 AM - 10:00 PM</p>
-              </div>
-            </div>
+    <footer className="bg-[#250604] text-[#f3e8d6]">
+      <div className="mx-auto max-w-[1500px] px-5 pt-14 md:px-10 md:pt-16">
+        {/* Details */}
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <Image
+              src="/swagat-logo.png"
+              alt="Swagat at Rada logo"
+              width={96}
+              height={96}
+            />
+            <p className="mt-5 max-w-xs text-base leading-relaxed text-[#f3e8d6]/70">
+              Indian kitchen and dining room in Legazpi Village. Classic spices,
+              modern technique.
+            </p>
           </div>
 
-          {/* Footer Bottom */}
-         
+          <div>
+            <p className={labelClass}>Visit</p>
+            <p className="mt-4 text-lg leading-snug">
+              105 Rada Street, Legazpi Village
+              <br />
+              Makati City, Metro Manila 1223
+            </p>
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={`${linkClass} mt-4 text-base`}
+            >
+              Get directions <ArrowUpRight className="h-4 w-4" />
+            </a>
+          </div>
+
+          <div>
+            <p className={labelClass}>Open daily</p>
+            <p className="mt-4 text-lg leading-snug">
+              11:00 AM — 11:00 PM
+              <br />
+              <span className="text-[#f3e8d6]/70">
+                Kitchen closes at 10:30 PM
+              </span>
+            </p>
+          </div>
+
+          <div>
+            <p className={labelClass}>Reservations</p>
+            <a href="tel:+639670849492" className={`${linkClass} mt-4 text-lg`}>
+              +63 967 084 9492
+            </a>
+            <p className="mt-2 text-base text-[#f3e8d6]/70">
+              Recommended after 7:00 PM
+            </p>
+          </div>
         </div>
-      </footer>
 
-      <SupportModal open={isSupportModalOpen} onOpenChange={setIsSupportModalOpen} />
-    </>
-  )
+        {/* Welcome + CTA */}
+        <div className="mt-12 flex flex-col gap-5 border-t border-[#f3e8d6]/15 pt-8 sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-display text-2xl font-light uppercase tracking-[0.02em] md:text-3xl">
+            Swagat means <span className="italic text-[#ff9900]">welcome.</span>
+          </p>
+
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Link
+              href="/reservation"
+              className="group inline-flex h-11 items-center justify-center gap-2 bg-[#ff9900] px-6 text-xs font-medium uppercase tracking-[0.2em] text-[#2a0f0a] transition-colors hover:bg-[#f3e8d6]"
+            >
+              Reserve a table
+              <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </Link>
+            <Link
+              href="/menu"
+              className="inline-flex h-11 items-center justify-center border border-[#f3e8d6]/30 px-6 text-xs font-medium uppercase tracking-[0.2em] transition-colors hover:border-[#ff9900] hover:text-[#ff9900]"
+            >
+              See the menu
+            </Link>
+          </div>
+        </div>
+
+        {/* Bottom bar */}
+        <div className="mt-8 flex flex-col gap-2 border-t border-[#f3e8d6]/15 py-6 text-sm text-[#f3e8d6]/60 sm:flex-row sm:items-center sm:justify-between">
+          <p>© 2026 Swagat at Rada</p>
+          <p>Legazpi Village · Makati City</p>
+        </div>
+      </div>
+    </footer>
+  );
 }
-
-export default Footer

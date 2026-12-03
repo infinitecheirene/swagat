@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Send to Laravel backend
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/logout`, {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+    const response = await fetch(`${apiUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

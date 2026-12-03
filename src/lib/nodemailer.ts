@@ -1,169 +1,143 @@
-// ===== FINAL lib/nodemailer.ts =====
-// Includes logo.png + 🍜 Izakaya Tori Ichizu in header
-// All text centered for clean, consistent layout
+import { randomBytes } from "node:crypto"
+import nodemailer from "nodemailer"
 
-import nodemailer from 'nodemailer'
+const smtpPort = Number.parseInt(process.env.SMTP_PORT || "587", 10)
 
-// Create transporter - UPDATED to match your .env names
 export const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: parseInt(process.env.SMTP_PORT || '587'),
-  secure: process.env.SMTP_SECURE === 'true', // false for 587, true for 465
+  host: process.env.SMTP_HOST || "smtp.gmail.com",
+  port: smtpPort,
+  secure: process.env.SMTP_SECURE === "true" || smtpPort === 465,
   auth: {
-    user: process.env.SMTP_USER,     // matches SMTP_USER in your .env
-    pass: process.env.SMTP_PASS,     // matches SMTP_PASS in your .env
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
   },
-  debug: false,
-  logger: false,
 })
 
-// Verify transporter configuration
-export async function verifyEmailConfig() {
-  try {
-    await transporter.verify()
-    return true
-  } catch (error) {
-    return false
-  }
+export async function verifyEmailConfig(): Promise<boolean> {
+  await transporter.verify()
+  return true
 }
 
-// Generate verification token
 export function generateVerificationToken(): string {
-  return Math.random().toString(36).substring(2) + Date.now().toString(36)
+  return randomBytes(32).toString("hex")
 }
 
-// Send verification email
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    }
+
+    return entities[character]
+  })
+}
+
 export async function sendVerificationEmail(
   email: string,
   name: string,
-  verificationToken: string
+  verificationToken: string,
 ) {
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    throw new Error('SMTP credentials are not configured. Please check SMTP_USER and SMTP_PASS in .env.local')
+    throw new Error(
+      "SMTP credentials are not configured. Set SMTP_USER and SMTP_PASS in the environment.",
+    )
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-  const verificationUrl = `${appUrl}/verify-email?token=${verificationToken}`
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  const verificationUrl = new URL("/verify-email", appUrl)
+  verificationUrl.searchParams.set("token", verificationToken)
+  const safeName = escapeHtml(name)
+  const url = verificationUrl.toString()
+  const logoUrl = new URL("/swagat-logo.png", appUrl).toString()
 
-  const mailOptions = {
-    from: process.env.SMTP_FROM || `"Izakaya Tori Ichizu" <${process.env.SMTP_USER}>`,
-    to: email,
-    subject: 'Verify Your Email - Izakaya Tori Ichizu',
-    html: `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <style>
-            body {
-              font-family: Arial, sans-serif;
-              line-height: 1.6;
-              color: #333;
-              max-width: 600px;
-              margin: 0 auto;
-              padding: 20px;
-              background: #f7f7f7;
-              text-align: center;
-            }
-            .container {
-              background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
-              border-radius: 10px;
-              padding: 30px;
-              text-align: center;
-            }
-            .logo img {
-              width: 120px;
-              height: auto;
-              margin-bottom: 10px;
-            }
-            .brand {
-              font-size: 26px;
-              font-weight: bold;
-              color: white;
-              margin-bottom: 20px;
-            }
-            .content {
-              background: white;
-              border-radius: 8px;
-              padding: 30px;
-              margin-top: 20px;
-              text-align: center;
-            }
-            .content h2 {
-              color: #ff6b35;
-              margin-bottom: 10px;
-            }
-            .content p {
-              margin: 10px 0;
-            }
-            .button {
-              display: inline-block;
-              padding: 15px 40px;
-              background: linear-gradient(135deg, #f7931e 0%, #ff6b35 100%);
-              color: white;
-              text-decoration: none;
-              border-radius: 5px;
-              font-weight: bold;
-              margin: 20px auto;
-            }
-            .footer {
-              margin-top: 20px;
-              font-size: 12px;
-              color: #666;
-              text-align: center;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="logo">
-              <img src="${appUrl}/logonew.png" alt="Izakaya Tori Ichizu Logo" />
-            </div>
-            <div class="brand">🍜 Izakaya Tori Ichizu</div>
-            <div class="content">
-              <h2>Welcome, ${name}!</h2>
-              <p>Thank you for registering with <strong>Izakaya Tori Ichizu</strong>.</p>
-              <p>Please verify your email address by clicking the button below:</p>
-              <a href="${verificationUrl}" class="button">Verify Email Address</a>
-              <p style="margin-top: 30px; font-size: 14px; color: #666;">
-                Or copy and paste this link into your browser:<br>
-                <span style="word-break: break-all;">${verificationUrl}</span>
-              </p>
-              <div class="footer">
-                <p>If you didn't create an account, please ignore this email.</p>
-                <p>This link will expire in 24 hours.</p>
-              </div>
-            </div>
-          </div>
-        </body>
-      </html>
-    `,
-    text: `
-      Welcome to Izakaya Tori Ichizu, ${name}!
+  const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Welcome to Swagat at Rada</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f3e8d6;font-family:Arial,Helvetica,sans-serif;color:#2a0d09;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">One quick step before you join us at the table.</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f3e8d6;padding:32px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background-color:#fffdf8;border:1px solid #d8c8a9;">
+            <tr>
+              <td align="center" style="background-color:#370a06;padding:34px 24px 28px;">
+                <img src="${logoUrl}" width="88" height="88" alt="Swagat at Rada" style="display:block;width:88px;height:88px;object-fit:contain;margin:0 auto 16px;">
+                <p style="margin:0;color:#c7ad78;font-size:11px;letter-spacing:3px;text-transform:uppercase;">Indian Kitchen &amp; Dining Room</p>
+                <h1 style="margin:12px 0 0;color:#f3e8d6;font-family:Georgia,'Times New Roman',serif;font-size:30px;font-weight:normal;">Welcome to Swagat</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:38px 42px 22px;">
+                <p style="margin:0 0 12px;color:#9b552d;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">A table set for you</p>
+                <h2 style="margin:0 0 18px;color:#370a06;font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:normal;">Namaste, ${safeName}.</h2>
+                <p style="margin:0 0 14px;color:#57443b;font-size:15px;line-height:1.75;">Thank you for creating an account with Swagat at Rada. Please verify your email address to complete your registration.</p>
+                <p style="margin:0 0 26px;color:#57443b;font-size:15px;line-height:1.75;">This link is valid for 24 hours.</p>
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 28px;">
+                  <tr>
+                    <td align="center" bgcolor="#370a06" style="border:1px solid #c7ad78;">
+                      <a href="${url}" style="display:inline-block;padding:15px 28px;color:#f3e8d6;font-size:12px;font-weight:bold;letter-spacing:1.5px;text-decoration:none;text-transform:uppercase;">Verify email address</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 8px;color:#806c5e;font-size:12px;line-height:1.6;">If the button doesn’t work, copy and paste this link into your browser:</p>
+                <p style="margin:0;word-break:break-all;color:#9b552d;font-size:12px;line-height:1.6;"><a href="${url}" style="color:#9b552d;">${url}</a></p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:22px 42px 30px;border-top:1px solid #eadfce;">
+                <p style="margin:0 0 8px;color:#806c5e;font-size:12px;line-height:1.6;">If you didn’t create this account, you can safely ignore this email.</p>
+                <p style="margin:0;color:#9b552d;font-family:Georgia,'Times New Roman',serif;font-size:14px;">We look forward to welcoming you.</p>
+                <p style="margin:16px 0 0;color:#9b8b7c;font-size:11px;letter-spacing:1px;text-transform:uppercase;">105 Rada Street · Legazpi Village · Makati</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
 
-      Thank you for registering. Please verify your email address by clicking the link below:
+  const text = `Welcome to Swagat at Rada, ${name}!
 
-      ${verificationUrl}
+Thank you for creating an account. Verify your email address using this link:
+${url}
 
-      If you didn't create an account, please ignore this email.
-      This link will expire in 24 hours.
-    `,
-  }
+This link is valid for 24 hours. If you did not create an account, you can ignore this email.
+
+Swagat at Rada
+105 Rada Street, Legazpi Village, Makati`
 
   try {
-    const info = await transporter.sendMail(mailOptions)
+    const info = await transporter.sendMail({
+      from:
+        process.env.SMTP_FROM ||
+        `"Swagat at Rada" <${process.env.SMTP_USER}>`,
+      to: email,
+      subject: "Welcome to Swagat at Rada — verify your email",
+      text,
+      html,
+    })
+
     return { success: true, messageId: info.messageId }
   } catch (error) {
     if (error instanceof Error) {
-      if (error.message.includes('Invalid login')) {
-        throw new Error('Invalid email credentials. Please check SMTP_USER and SMTP_PASS')
+      if (error.message.includes("Invalid login") || error.message.includes("EAUTH")) {
+        throw new Error("Email authentication failed. Check the SMTP credentials.")
       }
-      if (error.message.includes('ECONNREFUSED')) {
-        throw new Error('Cannot connect to email server. Please check SMTP_HOST and SMTP_PORT')
-      }
-      if (error.message.includes('EAUTH')) {
-        throw new Error('Authentication failed. Please verify your Gmail App Password')
+
+      if (error.message.includes("ECONNREFUSED")) {
+        throw new Error("Cannot connect to the configured SMTP server.")
       }
     }
+
     throw error
   }
 }

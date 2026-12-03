@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -11,7 +11,9 @@ import { useCartStore } from "@/store/cartStore"
 import type { CheckoutInfo } from "@/types"
 import { useRouter } from "next/navigation"
 import { toast } from "@/hooks/use-toast"
-import { Banknote, Lock, Package, LogIn, Upload, X, Copy, Check } from "lucide-react"
+import { createOrderFormData } from "@/lib/order-form-data"
+import { MAX_DISH_QUANTITY, MIN_DISH_QUANTITY } from "@/lib/order-quantity"
+import { Banknote, Lock, Package, LogIn, X, Copy, Check, Minus, Plus } from "lucide-react"
 import Link from "next/link"
 
 interface ExtendedCheckoutInfo extends Omit<CheckoutInfo, "paymentMethod"> {
@@ -29,17 +31,22 @@ interface Address {
   is_default: boolean
 }
 
+interface CheckoutUser {
+  name: string
+  email?: string
+}
+
 const formatPrice = (price: number): string => {
   return price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 const Checkout = () => {
-  const { items, getTotal, clearCart } = useCartStore()
+  const { items, getTotal, clearCart, updateQuantity } = useCartStore()
   const total = getTotal()
   const [isProcessing, setIsProcessing] = useState(false)
   const router = useRouter()
   const [isOrderComplete, setIsOrderComplete] = useState(false)
-  const [userInfo, setUserInfo] = useState<any | null>(null)
+  const [userInfo, setUserInfo] = useState<CheckoutUser | null>(null)
   const [isLoadingUser, setIsLoadingUser] = useState(true)
   const [copiedGcash, setCopiedGcash] = useState(false)
   const [copiedBank, setCopiedBank] = useState(false)
@@ -54,7 +61,9 @@ const Checkout = () => {
     paymentMethod: "cash",
     notes: "",
   })
-  const [receiptFile, setReceiptFile] = useState<string | null>(null)
+  const [paymentReferenceNumber, setPaymentReferenceNumber] = useState("")
+  const [receiptFile, setReceiptFile] = useState<File | null>(null)
+  const receiptInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const checkAuthAndFillForm = async () => {
@@ -161,30 +170,31 @@ const Checkout = () => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file) {
-      if (file.size > 2 * 1024 * 1024) {
+      const extension = file.name.split(".").pop()?.toLowerCase()
+      const allowedFile = ["image/jpeg", "image/png", "application/pdf"].includes(file.type)
+        || ["jpg", "jpeg", "png", "pdf"].includes(extension || "")
+
+      if (file.size > 5 * 1024 * 1024 || !allowedFile) {
         toast({
-          title: "File too large",
-          description: "Please upload an image smaller than 2MB",
+          title: "Invalid receipt",
+          description: "Choose a PNG, JPG, or PDF receipt no larger than 5 MB.",
           variant: "destructive",
         })
         e.target.value = ""
         return
       }
 
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setReceiptFile(reader.result as string)
-        toast({
-          title: "Receipt uploaded",
-          description: "Your payment receipt has been attached",
-        })
-      }
-      reader.readAsDataURL(file)
+      setReceiptFile(file)
+      toast({
+        title: "Receipt uploaded",
+        description: "Your payment receipt has been attached",
+      })
     }
   }
 
   const removeReceipt = () => {
     setReceiptFile(null)
+    if (receiptInputRef.current) receiptInputRef.current.value = ""
     toast({
       title: "Receipt removed",
       description: "Payment receipt has been removed",
@@ -213,6 +223,16 @@ const Checkout = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
+    const belowMinimum = items.find((item) => item.quantity < MIN_DISH_QUANTITY)
+    if (belowMinimum) {
+      toast({
+        title: "Minimum quantity required",
+        description: `Order at least ${MIN_DISH_QUANTITY} of ${belowMinimum.name}.`,
+        variant: "destructive",
+      })
+      return
+    }
+
     if (!checkoutInfo.name || !checkoutInfo.email || !checkoutInfo.phone || !checkoutInfo.address) {
       toast({
         title: "Missing Information",
@@ -222,10 +242,10 @@ const Checkout = () => {
       return
     }
 
-    if ((checkoutInfo.paymentMethod === "gcash" || checkoutInfo.paymentMethod === "security_bank") && !receiptFile) {
+    if (!paymentReferenceNumber.trim() || !receiptFile) {
       toast({
-        title: "Receipt Required",
-        description: "Please upload your payment receipt to proceed.",
+        title: "Payment details required",
+        description: "Enter the payment reference number and upload the receipt to proceed.",
         variant: "destructive",
       })
       return
@@ -245,35 +265,44 @@ const Checkout = () => {
     setIsProcessing(true)
 
     try {
-      const orderData = {
-        items: items.map((item) => ({
-          name: item.name,
-          description: item.description || "",
-          price: item.price,
-          quantity: item.quantity,
-          category: item.category || "Japanese Food",
-          is_spicy: Boolean(item.isSpicy),
-          is_vegetarian: Boolean(item.isVegetarian),
-          image_url: typeof item.image === "string" ? item.image : "",
-        })),
+      const orderItems = items.map((item) => {
+        const itemId = String(item.id || item.name)
+        const numericId = Number(itemId)
+        const productReference = Number.isSafeInteger(numericId) && numericId > 0
+          ? { product_id: numericId }
+          : {
+              product_slug: itemId
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .trim()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-|-$/g, ""),
+            }
+
+        return { ...productReference, quantity: item.quantity }
+      })
+
+      const formData = createOrderFormData({
+        items: orderItems,
+        delivery_option: "delivery",
         payment_method: checkoutInfo.paymentMethod,
+        payment_reference_number: paymentReferenceNumber.trim(),
         delivery_address: checkoutInfo.address,
         delivery_city: checkoutInfo.city,
         delivery_zip_code: checkoutInfo.zipCode,
         customer_name: checkoutInfo.name,
         customer_email: checkoutInfo.email,
         customer_phone: checkoutInfo.phone,
-        notes: checkoutInfo.notes || "",
-        receipt_file: receiptFile || null,
-      }
+        notes: checkoutInfo.notes || null,
+      }, receiptFile)
 
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
         },
-        body: JSON.stringify(orderData),
+        body: formData,
       })
 
       const result = await response.json()
@@ -615,34 +644,56 @@ const Checkout = () => {
                           Copy
                         </Button>
 
-                        <div className="mt-4">
-                          <Label className="text-white">Upload Receipt *</Label>
-                          <div className="mt-2">
-                            {receiptFile ? (
-                              <div className="flex items-center gap-2 p-3 bg-white/10 rounded-lg border border-white/30">
-                                <Check className="w-4 h-4 text-[#ff6b6b]" />
-                                <span className="text-white text-sm">Receipt uploaded</span>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={removeReceipt}
-                                  className="ml-auto text-[#ff6b6b] hover:bg-white/10"
-                                >
-                                  <X className="w-4 h-4" />
-                                </Button>
-                              </div>
-                            ) : (
-                              <label className="flex items-center justify-center gap-2 p-4 border-2 border-dashed border-white/30 rounded-lg cursor-pointer hover:border-white/50 transition-colors">
-                                <Upload className="w-5 h-5 text-white/70" />
-                                <span className="text-white/70">Click to upload receipt</span>
-                                <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                              </label>
-                            )}
-                          </div>
-                        </div>
                       </div>
                     )}
+
+                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="payment_reference_number" className="text-white">
+                          Payment Reference Number *
+                        </Label>
+                        <Input
+                          id="payment_reference_number"
+                          value={paymentReferenceNumber}
+                          onChange={(event) => setPaymentReferenceNumber(event.target.value)}
+                          maxLength={100}
+                          required
+                          className="border-white/30 bg-white/20 text-white placeholder:text-white/60 focus:border-white focus:ring-white/30"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="payment_receipt" className="text-white">
+                          Payment Receipt *
+                        </Label>
+                        <Input
+                          ref={receiptInputRef}
+                          id="payment_receipt"
+                          type="file"
+                          accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
+                          onChange={handleFileUpload}
+                          required={!receiptFile}
+                          className="border-white/30 bg-white/20 text-white file:text-white"
+                        />
+                        <p className="text-xs text-white/60">PNG, JPG, or PDF; maximum 5 MB.</p>
+                        {receiptFile && (
+                          <div className="flex items-center gap-2 text-sm text-white">
+                            <Check className="w-4 h-4 text-[#ff6b6b]" />
+                            <span className="truncate">{receiptFile.name}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={removeReceipt}
+                              className="ml-auto text-[#ff6b6b] hover:bg-white/10"
+                            >
+                              <X className="w-4 h-4" />
+                              Remove
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   <Button
@@ -665,11 +716,32 @@ const Checkout = () => {
                 </h2>
               </div>
               <CardContent className="p-6 space-y-4">
+                <p className="text-xs text-white/60">Minimum {MIN_DISH_QUANTITY} of each dish.</p>
                 {items.map((item) => (
                   <div key={item.id} className="flex justify-between items-center py-2 border-b border-white/10">
                     <div>
                       <p className="text-white font-medium">{item.name}</p>
-                      <p className="text-white/70 text-sm">Qty: {item.quantity}</p>
+                      <div className="mt-1 flex items-center gap-2 text-sm text-white/70">
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${item.name} quantity`}
+                          disabled={item.quantity <= MIN_DISH_QUANTITY}
+                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                          className="rounded border border-white/30 p-1 disabled:opacity-40"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span>Qty: {item.quantity}</span>
+                        <button
+                          type="button"
+                          aria-label={`Increase ${item.name} quantity`}
+                          disabled={item.quantity >= MAX_DISH_QUANTITY}
+                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          className="rounded border border-white/30 p-1 disabled:opacity-40"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
                     <p className="text-white">₱{formatPrice(Number(item.price) * item.quantity)}</p>
                   </div>

@@ -16,12 +16,14 @@ export interface OrderItem {
   name: string
   description?: string
   price: number
+  original_price?: number
   quantity: number
   category?: string
   is_spicy: boolean
   is_vegetarian: boolean
   image_url?: string
   subtotal: number
+  discount_amount?: number
   created_at: string
   updated_at: string
   order?: {
@@ -33,16 +35,23 @@ export interface OrderItem {
 }
 
 export interface Order {
-  items: any
+  items: OrderItem[]
   customer_id: number
   id: number
   user_id: number
   order_number: string
   total_amount: number
   subtotal: number
+  discount_amount: number
+  vat_amount: number
+  service_charge: number
   delivery_fee: number
-  payment_method: "cash" | "gcash" | "paypal" | "bpi" | "maya"
+  payment_method: "card" | "qrph" | "bank_transfer" | "cash" | "gcash" | "paypal" | "bpi" | "maya" | "security_bank"
+  payment_reference_number?: string | null
   payment_status: "pending" | "paid" | "failed" | "refunded"
+  has_receipt?: boolean
+  delivery_option: "delivery" | "pickup"
+  estimated_delivery_minutes: number
   order_status: "pending" | "confirmed" | "preparing" | "ready" | "out_for_delivery" | "delivered" | "cancelled"
   delivery_address: string
   delivery_city: string
@@ -59,7 +68,7 @@ export interface Order {
   isFeatured?: boolean;
 }
 
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean
   message: string
   data?: T
@@ -78,8 +87,8 @@ export interface CheckoutInfo {
 }
 
 export interface PaginatedResponse<T> {
-  data: any
-  orders: any
+  data?: T[]
+  orders?: T[]
   items: T[]
   pagination: {
     current_page: number

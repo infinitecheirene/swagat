@@ -1,470 +1,383 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { AppSidebar } from "@/components/app-sidebar"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Loader2 } from "lucide-react"
+import { useEffect, useState, type ReactNode } from "react"
 import {
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
+    Area,
+    AreaChart,
+    Bar,
+    BarChart,
+    CartesianGrid,
+    Cell,
+    Pie,
+    PieChart,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
 } from "recharts"
+import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
 
 interface AnalyticsData {
-  keyMetrics: {
-    totalRevenue: number
-    totalOrders: number
-    averageOrderValue: number
-    totalCustomers: number
-    growthRate: number
-  }
-  revenueData: Array<{ date: string; revenue: number; orders: number }>
-  orderStatusData: Array<{ status: string; count: number; percentage: number }>
-  paymentMethodData: Array<{ method: string; count: number; percentage: number }>
-  popularProducts: Array<{ name: string; orders: number; revenue: number; category: string; is_spicy: boolean }>
-  categoryData: Array<{ category: string; orders: number; revenue: number }>
-  productsCount: number
+    keyMetrics: {
+        totalRevenue: number
+        totalOrders: number
+        averageOrderValue: number
+        totalCustomers: number
+        growthRate: number
+    }
+    revenueData: Array<{ date: string; revenue: number; orders: number }>
+    orderStatusData: Array<{ status: string; count: number; percentage: number }>
+    paymentMethodData: Array<{ method: string; count: number; percentage: number }>
+    popularProducts: Array<{
+        name: string
+        orders: number
+        revenue: number
+        category: string
+        is_spicy: boolean
+    }>
+    categoryData: Array<{ category: string; orders: number; revenue: number }>
+    productsCount: number
+    error?: string
 }
 
-const statusColors = {
-  delivered: "#ef4444", // red-500
-  preparing: "#f97316", // orange-500
-  confirmed: "#ea580c", // orange-600
-  ready: "#dc2626", // red-600
-  pending: "#fbbf24", // amber-400
-  cancelled: "#6b7280", // gray-500
+const statusColors: Record<string, string> = {
+    delivered: "#54170f",
+    preparing: "#c7ad78",
+    confirmed: "#9b552d",
+    ready: "#370a06",
+    pending: "#d7c6a5",
+    cancelled: "#9ca3af",
 }
 
-const paymentColors = {
-  gcash: "#ef4444",
-  cash: "#f97316",
-  maya: "#ea580c",
-  bpi: "#dc2626",
-  paypal: "#fbbf24",
+const axisProps = { stroke: "#9b8068", fontSize: 12, tickLine: false, axisLine: false } as const
+
+const tooltipStyle = {
+    backgroundColor: "#fffdf8",
+    border: "1px solid rgba(199,173,120,0.5)",
+    borderRadius: 8,
+    fontSize: 12,
+}
+
+const peso = (n: number) => `₱${(n || 0).toLocaleString("en-PH")}`
+const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact" }).format(n)
+
+function Panel({
+    title,
+    description,
+    children,
+    className,
+}: {
+    title: string
+    description?: string
+    children: ReactNode
+    className?: string
+}) {
+    return (
+        <section className={cn("min-w-0 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] p-5 sm:p-6", className)}>
+            <header className="mb-5">
+                <h2 className="font-serif text-lg font-semibold text-[#370a06]">{title}</h2>
+                {description && <p className="mt-0.5 text-sm text-[#7a6350]">{description}</p>}
+            </header>
+            {children}
+        </section>
+    )
+}
+
+function Empty({ children, height = 220 }: { children: ReactNode; height?: number }) {
+    return (
+        <div className="flex items-center justify-center text-sm text-[#9b8068]" style={{ height }}>
+            {children}
+        </div>
+    )
+}
+
+function DashboardSkeleton() {
+    return (
+        <div className="mx-auto w-full max-w-7xl animate-pulse space-y-6" aria-busy="true" aria-label="Loading dashboard">
+            <div className="h-8 w-48 rounded-md bg-[#c7ad78]/25" />
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-[#c7ad78]/30 xl:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="h-28 bg-[#fffdf8]" />
+                ))}
+            </div>
+            <div className="h-80 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8]" />
+            <div className="grid gap-6 xl:grid-cols-2">
+                <div className="h-72 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8]" />
+                <div className="h-72 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8]" />
+            </div>
+        </div>
+    )
 }
 
 export default function AdminDashboard() {
-  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [isMobile, setIsMobile] = useState(false)
-  const [apiError, setApiError] = useState<string | null>(null)
+    const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768)
-    }
-    checkMobile()
-    window.addEventListener("resize", checkMobile)
-    return () => window.removeEventListener("resize", checkMobile)
-  }, [])
+    useEffect(() => {
+        const controller = new AbortController()
 
-  useEffect(() => {
-    const fetchAnalytics = async () => {
-      try {
-        console.log("[v0] Fetching analytics from /api/dashboard...")
-        const response = await fetch("/api/dashboard")
-        console.log("[v0] Response status:", response.status)
+        const fetchAnalytics = async () => {
+            try {
+                const response = await fetch("/api/dashboard", { signal: controller.signal })
+                if (!response.ok) throw new Error(`Request failed (${response.status})`)
 
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
+                const data = await response.json()
+                if (!data.success) throw new Error(data.message || "Failed to fetch analytics")
+
+                setAnalytics(data.data)
+            } catch (err) {
+                if (controller.signal.aborted) return
+                setError(err instanceof Error ? err.message : "Unknown error occurred")
+            } finally {
+                if (!controller.signal.aborted) setLoading(false)
+            }
         }
 
-        const data = await response.json()
-        console.log("[v0] API Response:", data)
+        fetchAnalytics()
+        return () => controller.abort()
+    }, [])
 
-        if (data.success) {
-          setAnalytics(data.data)
-          if (data.data.error) {
-            setApiError(data.data.error)
-          }
-          console.log("[v0] Analytics data set successfully")
-        } else {
-          throw new Error(data.message || "Failed to fetch analytics")
-        }
-      } catch (error) {
-        console.error("[v0] Failed to fetch analytics:", error)
-        setError(error instanceof Error ? error.message : "Unknown error occurred")
-      } finally {
-        setLoading(false)
-      }
-    }
+    if (loading) return <DashboardSkeleton />
 
-    fetchAnalytics()
-  }, [])
-
-  if (loading) {
-    return (
-      <SidebarProvider defaultOpen={!isMobile}>
-        <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 to-red-50">
-          <AppSidebar />
-          <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-            <div className="flex items-center justify-center min-h-screen w-full">
-              <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm px-6 py-4 rounded-xl shadow-lg">
-                <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
-                <span className="text-gray-700 font-medium">Loading analytics...</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </SidebarProvider>
-    )
-  }
-
-  if (error || !analytics) {
-    return (
-      <SidebarProvider defaultOpen={!isMobile}>
-        <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 to-red-50">
-          <AppSidebar />
-          <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-            <div className="flex items-center justify-center min-h-screen w-full">
-              <div className="text-center bg-white/80 backdrop-blur-sm p-8 rounded-xl shadow-lg max-w-md">
-                <h2 className="text-2xl font-bold text-red-800 mb-4">Failed to load analytics</h2>
-                <p className="text-red-600 mb-4">{error || "No data available"}</p>
-                <p className="text-sm text-red-500 mb-4">
-                  Make sure NEXT_PUBLIC_API_URL is set and your Laravel API is running
-                </p>
+    if (error || !analytics) {
+        return (
+            <div className="mx-auto flex w-full max-w-md flex-col items-center rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] p-8 text-center">
+                <h2 className="font-serif text-xl font-semibold text-[#370a06]">Couldn’t load the dashboard</h2>
+                <p className="mt-2 text-sm text-[#7a6350]">{error || "No data was returned."}</p>
+                <p className="mt-1 text-sm text-[#7a6350]">Check that your API is running, then try again.</p>
                 <button
-                  onClick={() => window.location.reload()}
-                  className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="mt-5 inline-flex h-9 items-center rounded-lg bg-[#370a06] px-4 text-sm font-medium text-[#fffdf8] transition-colors hover:bg-[#54170f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9b552d] focus-visible:ring-offset-2"
                 >
-                  Retry
+                    Try again
                 </button>
-              </div>
             </div>
-          </div>
-        </div>
-      </SidebarProvider>
-    )
-  }
+        )
+    }
 
-  console.log("[v0] Rendering dashboard with analytics:", analytics)
+    const k = analytics.keyMetrics
+    const hasOrders = !!k && k.totalOrders > 0
 
-  return (
-    <SidebarProvider defaultOpen={!isMobile}>
-      <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 to-red-50">
-        <AppSidebar />
-        <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-          {isMobile && (
-            <div className="sticky top-0 z-50 flex h-12 items-center gap-2 border-b bg-white/90 backdrop-blur-sm px-4 md:hidden shadow-sm">
-              <SidebarTrigger className="-ml-1" />
-              <span className="text-sm font-semibold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
-                Dashboard
-              </span>
-            </div>
-          )}
-          <main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6">
-            <div className="max-w-7xl mx-auto space-y-8">
-              <div className="bg-white/70 backdrop-blur-sm rounded-xl p-6 shadow-lg border border-orange-100">
-                <h1 className="text-2xl sm:text-4xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent mb-2">
-                  Admin Dashboard
-                </h1>
-                <p className="text-orange-700 text-base sm:text-lg">Restaurant Analytics & Insights</p>
-                <p className="text-xs text-orange-600 mt-2">
-                  API URL: {process.env.NEXT_PUBLIC_API_URL || "Not configured"}
-                </p>
-              </div>
-
-              {!analytics.keyMetrics || analytics.keyMetrics.totalOrders === 0 ? (
-                <div className="space-y-6">
-                  <Card className="border-orange-200 bg-white/70 backdrop-blur-sm shadow-xl">
-                    <CardHeader>
-                      <CardTitle className="text-orange-800 flex items-center gap-2">
-                        📊 No Data Available
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
-                        <h4 className="font-semibold text-orange-800 mb-2">No Orders Found</h4>
-                        <p className="text-orange-700 text-sm mb-3">
-                          {apiError ||
-                            "There are currently no orders in the system. This could be because the database is empty or the API endpoint requires authentication."}
+    if (!hasOrders) {
+        return (
+            <div className="mx-auto w-full max-w-3xl space-y-6">
+                <Panel title="No orders yet" description="Analytics appear here once orders come in.">
+                    <p className="text-sm text-[#7a6350]">
+                        {analytics.error ||
+                            "The orders endpoint returned nothing. Create an order, or check that the API request is authenticated."}
+                    </p>
+                    {analytics.productsCount > 0 && (
+                        <p className="mt-4 rounded-lg border border-[#c7ad78]/40 bg-[#f7f2e8] px-4 py-3 text-sm text-[#370a06]">
+                            {analytics.productsCount} products are in your menu and ready to order.
                         </p>
-                        <div className="text-xs text-orange-600 space-y-1">
-                          <p>
-                            <strong>Possible reasons:</strong>
-                          </p>
-                          <p>• No orders have been created yet</p>
-                          <p>• Orders were recently deleted</p>
-                          <p>• Authentication required (auth:sanctum middleware)</p>
-                        </div>
-                      </div>
-
-                      {analytics.productsCount > 0 && (
-                        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                          <h4 className="font-semibold text-green-800 mb-2">✅ Products Data Available</h4>
-                          <p className="text-green-700 text-sm">
-                            Found {analytics.productsCount} products in your database. Products endpoint is working
-                            correctly.
-                          </p>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  <Card className="border-red-200 bg-white/70 backdrop-blur-sm shadow-xl">
-                    <CardHeader>
-                      <CardTitle className="text-red-800">🚀 Quick Setup Guide</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-4 text-sm">
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                          <h4 className="font-semibold text-red-800 mb-2">Laravel Routes (routes/api.php)</h4>
-                          <pre className="bg-gray-800 text-green-400 p-3 rounded text-xs overflow-x-auto">
-                            {`// Add this public analytics route
-Route::get('/analytics', [OrderController::class, 'analytics']);
-
-// Or temporarily remove auth from orders
-Route::get('/orders', [OrderController::class, 'index']); // Remove ->middleware('auth:sanctum')`}
-                          </pre>
-                        </div>
-
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                          <h4 className="font-semibold text-blue-800 mb-2">Environment Variables</h4>
-                          <pre className="bg-gray-800 text-green-400 p-3 rounded text-xs">
-                            {`NEXT_PUBLIC_API_URL=http://your-laravel-app.com
-LARAVEL_API_TOKEN=your-sanctum-token-here`}
-                          </pre>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <Card className="border-red-200 bg-gradient-to-br from-red-500 to-orange-500 text-white shadow-xl">
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-red-100">Total Revenue</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="text-2xl font-bold">₱{(analytics.keyMetrics?.totalRevenue || 0).toLocaleString()}</div>
-                        <p className="text-xs text-red-100 mt-1">+{analytics.keyMetrics?.growthRate || 0}% from last month</p>
-                      </CardContent>
-                    </Card>
-
-                    <Card className="border-orange-200 bg-gradient-to-br from-orange-500 to-red-500 text-white shadow-xl">
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-orange-100">Total Orders</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="text-2xl font-bold">{(analytics.keyMetrics?.totalOrders || 0).toLocaleString()}</div>
-                        <p className="text-xs text-orange-100 mt-1">Last 30 days</p>
-                      </CardContent>
-                    </Card>
-
-                    <Card className="border-red-200 bg-gradient-to-br from-red-600 to-orange-600 text-white shadow-xl">
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-red-100">Avg Order Value</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="text-2xl font-bold">₱{(analytics.keyMetrics?.averageOrderValue || 0).toLocaleString()}</div>
-                        <p className="text-xs text-red-100 mt-1">Per order average</p>
-                      </CardContent>
-                    </Card>
-
-                    <Card className="border-red-200 bg-gradient-to-br from-red-600 to-orange-600 text-white shadow-xl">
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-orange-100">Total Customers</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="text-2xl font-bold">{(analytics.keyMetrics?.totalCustomers || 0).toLocaleString()}</div>
-                        <p className="text-xs text-orange-100 mt-1">Unique customers</p>
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  <Card className="border-red-200 bg-white/70 backdrop-blur-sm shadow-xl">
-                    <CardHeader>
-                      <CardTitle className="text-red-800">Revenue Trends</CardTitle>
-                      <CardDescription className="text-red-600">
-                        Daily revenue and order count for the last 30 days
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      {analytics.revenueData && analytics.revenueData.length > 0 ? (
-                        <ResponsiveContainer width="100%" height={300}>
-                          <AreaChart data={analytics.revenueData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#fecaca" />
-                            <XAxis dataKey="date" stroke="#dc2626" />
-                            <YAxis stroke="#dc2626" />
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: "#fef2f2",
-                                border: "1px solid #fecaca",
-                                borderRadius: "8px",
-                              }}
-                            />
-                            <Area type="monotone" dataKey="revenue" stroke="#ef4444" fill="#fecaca" strokeWidth={2} />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <div className="h-[300px] flex items-center justify-center text-gray-500">
-                          No revenue data available
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <Card className="border-red-200 bg-white/70 backdrop-blur-sm shadow-xl">
-                      <CardHeader>
-                        <CardTitle className="text-red-800">Order Status Distribution</CardTitle>
-                        <CardDescription className="text-red-600">Current order status breakdown</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        {analytics.orderStatusData && analytics.orderStatusData.length > 0 ? (
-                          <ResponsiveContainer width="100%" height={250}>
-                            <PieChart>
-                              <Pie
-                                data={analytics.orderStatusData}
-                                cx="50%"
-                                cy="50%"
-                                outerRadius={80}
-                                dataKey="count"
-                                label={({ status, percentage }) => `${status} (${percentage}%)`}
-                              >
-                                {analytics.orderStatusData.map((entry, index) => (
-                                  <Cell
-                                    key={`cell-${index}`}
-                                    fill={statusColors[entry.status as keyof typeof statusColors]}
-                                  />
-                                ))}
-                              </Pie>
-                              <Tooltip />
-                            </PieChart>
-                          </ResponsiveContainer>
-                        ) : (
-                          <div className="h-[250px] flex items-center justify-center text-gray-500">
-                            No order status data available
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-
-                    <Card className="border-red-200 bg-white/70 backdrop-blur-sm shadow-xl">
-                      <CardHeader>
-                        <CardTitle className="text-red-800">Payment Methods</CardTitle>
-                        <CardDescription className="text-red-600">Payment method preferences</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        {analytics.paymentMethodData && analytics.paymentMethodData.length > 0 ? (
-                          <ResponsiveContainer width="100%" height={250}>
-                            <BarChart data={analytics.paymentMethodData}>
-                              <CartesianGrid strokeDasharray="3 3" stroke="#fecaca" />
-                              <XAxis dataKey="method" stroke="#dc2626" />
-                              <YAxis stroke="#dc2626" />
-                              <Tooltip
-                                contentStyle={{
-                                  backgroundColor: "#fef2f2",
-                                  border: "1px solid #fecaca",
-                                  borderRadius: "8px",
-                                }}
-                              />
-                              <Bar dataKey="count" fill="#ef4444" />
-                            </BarChart>
-                          </ResponsiveContainer>
-                        ) : (
-                          <div className="h-[250px] flex items-center justify-center text-gray-500">
-                            No payment method data available
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  <Card className="border-red-200 bg-white/70 backdrop-blur-sm shadow-xl">
-                    <CardHeader>
-                      <CardTitle className="text-red-800">Popular Products</CardTitle>
-                      <CardDescription className="text-red-600">Top selling items by order count</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      {analytics.popularProducts && analytics.popularProducts.length > 0 ? (
-                        <div className="space-y-4">
-                          {analytics.popularProducts.map((product, index) => (
-                            <div
-                              key={product.name}
-                              className="flex items-center justify-between p-4 bg-gradient-to-r from-red-50 to-orange-50 rounded-lg border border-red-200"
-                            >
-                              <div className="flex items-center space-x-4">
-                                <div className="w-8 h-8 bg-gradient-to-br from-red-500 to-orange-500 text-white rounded-full flex items-center justify-center font-bold">
-                                  {index + 1}
-                                </div>
-                                <div>
-                                  <h3 className="font-semibold text-red-800">{product.name}</h3>
-                                  <div className="flex items-center space-x-2 mt-1">
-                                    <Badge variant="outline" className="text-xs border-red-300 text-red-700">
-                                      {product.category}
-                                    </Badge>
-                                    {product.is_spicy && (
-                                      <Badge variant="outline" className="text-xs border-orange-300 text-orange-700">
-                                        🌶️ Spicy
-                                      </Badge>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="text-right">
-                                <div className="font-bold text-red-800">{product.orders} orders</div>
-                                <div className="text-sm text-red-600">₱{product.revenue.toLocaleString()}</div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="py-8 text-center text-gray-500">
-                          No popular products data available
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  <Card className="border-red-200 bg-white/70 backdrop-blur-sm shadow-xl">
-                    <CardHeader>
-                      <CardTitle className="text-red-800">Category Performance</CardTitle>
-                      <CardDescription className="text-red-600">Revenue by product category</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      {analytics.categoryData && analytics.categoryData.length > 0 ? (
-                        <ResponsiveContainer width="100%" height={300}>
-                          <BarChart data={analytics.categoryData} layout="horizontal">
-                            <CartesianGrid strokeDasharray="3 3" stroke="#fecaca" />
-                            <XAxis type="number" stroke="#dc2626" />
-                            <YAxis dataKey="category" type="category" stroke="#dc2626" />
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: "#fef2f2",
-                                border: "1px solid #fecaca",
-                                borderRadius: "8px",
-                              }}
-                            />
-                            <Bar dataKey="revenue" fill="#ef4444" />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <div className="h-[300px] flex items-center justify-center text-gray-500">
-                          No category data available
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                </>
-              )}
+                    )}
+                </Panel>
             </div>
-          </main>
+        )
+    }
+
+    const growth = k.growthRate || 0
+
+    return (
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+            <div>
+                <h2 className="font-serif text-2xl font-semibold text-[#370a06] sm:text-3xl">Restaurant overview</h2>
+                <p className="mt-1 text-sm text-[#7a6350]">Sales and orders for the last 30 days.</p>
+            </div>
+
+            {/* KEY METRICS — revenue is the one dark, emphasized cell */}
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#c7ad78]/30 xl:grid-cols-4">
+                <div className="col-span-2 bg-[#370a06] p-5 text-[#f3e8d6] sm:p-6 xl:col-span-1">
+                    <p className="text-sm text-[#e9dfd0]/70">Total revenue</p>
+                    <p className="mt-2 font-serif text-3xl font-semibold text-[#f2d69b]">{peso(k.totalRevenue)}</p>
+                    <p className="mt-1 text-xs text-[#e9dfd0]/70">
+                        {growth >= 0 ? "+" : ""}
+                        {growth}% vs last month
+                    </p>
+                </div>
+                {[
+                    { label: "Orders", value: (k.totalOrders || 0).toLocaleString(), note: "Last 30 days" },
+                    { label: "Average order", value: peso(k.averageOrderValue), note: "Per order" },
+                    { label: "Customers", value: (k.totalCustomers || 0).toLocaleString(), note: "Unique customers" },
+                ].map((m) => (
+                    <div key={m.label} className="bg-[#fffdf8] p-5 sm:p-6">
+                        <p className="text-sm text-[#7a6350]">{m.label}</p>
+                        <p className="mt-2 font-serif text-2xl font-semibold text-[#370a06]">{m.value}</p>
+                        <p className="mt-1 text-xs text-[#9b8068]">{m.note}</p>
+                    </div>
+                ))}
+            </div>
+
+            {/* REVENUE TREND */}
+            <Panel title="Revenue" description="Daily revenue for the last 30 days">
+                {analytics.revenueData?.length > 0 ? (
+                    <div className="h-72 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={analytics.revenueData} margin={{ top: 5, right: 8, left: 0, bottom: 0 }}>
+                                <defs>
+                                    <linearGradient id="revFill" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#c7ad78" stopOpacity={0.55} />
+                                        <stop offset="100%" stopColor="#c7ad78" stopOpacity={0.03} />
+                                    </linearGradient>
+                                </defs>
+                                <CartesianGrid vertical={false} stroke="#eadcc3" strokeDasharray="3 3" />
+                                <XAxis dataKey="date" {...axisProps} minTickGap={24} />
+                                <YAxis {...axisProps} width={48} tickFormatter={(v) => compact(v)} />
+                                <Tooltip
+                                    contentStyle={tooltipStyle}
+                                    formatter={(v: number) => [peso(v), "Revenue"]}
+                                />
+                                <Area
+                                    type="monotone"
+                                    dataKey="revenue"
+                                    stroke="#370a06"
+                                    strokeWidth={2}
+                                    fill="url(#revFill)"
+                                />
+                            </AreaChart>
+                        </ResponsiveContainer>
+                    </div>
+                ) : (
+                    <Empty height={288}>No revenue data yet</Empty>
+                )}
+            </Panel>
+
+            <div className="grid gap-6 xl:grid-cols-2">
+                {/* ORDER STATUS */}
+                <Panel title="Order status" description="Where current orders stand">
+                    {analytics.orderStatusData?.length > 0 ? (
+                        <div className="flex flex-col items-center gap-6 sm:flex-row">
+                            <div className="h-44 w-44 shrink-0">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <PieChart>
+                                        <Pie
+                                            data={analytics.orderStatusData}
+                                            dataKey="count"
+                                            nameKey="status"
+                                            innerRadius={50}
+                                            outerRadius={80}
+                                            paddingAngle={2}
+                                            stroke="none"
+                                        >
+                                            {analytics.orderStatusData.map((entry) => (
+                                                <Cell key={entry.status} fill={statusColors[entry.status] ?? "#9ca3af"} />
+                                            ))}
+                                        </Pie>
+                                        <Tooltip contentStyle={tooltipStyle} />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                            </div>
+                            <ul className="w-full min-w-0 space-y-2.5 text-sm">
+                                {analytics.orderStatusData.map((s) => (
+                                    <li key={s.status} className="flex items-center gap-3">
+                                        <span
+                                            className="h-3 w-3 shrink-0 rounded-sm"
+                                            style={{ backgroundColor: statusColors[s.status] ?? "#9ca3af" }}
+                                        />
+                                        <span className="flex-1 capitalize text-[#370a06]">{s.status}</span>
+                                        <span className="tabular-nums text-[#7a6350]">{s.count}</span>
+                                        <span className="w-12 text-right tabular-nums text-[#9b8068]">{s.percentage}%</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : (
+                        <Empty>No order status data yet</Empty>
+                    )}
+                </Panel>
+
+                {/* PAYMENT METHODS */}
+                <Panel title="Payment methods" description="How customers pay">
+                    {analytics.paymentMethodData?.length > 0 ? (
+                        <ul className="space-y-4">
+                            {analytics.paymentMethodData.map((p) => (
+                                <li key={p.method}>
+                                    <div className="mb-1.5 flex items-baseline justify-between text-sm">
+                                        <span className="font-medium capitalize text-[#370a06]">{p.method}</span>
+                                        <span className="tabular-nums text-[#7a6350]">
+                                            {p.count} orders · {p.percentage}%
+                                        </span>
+                                    </div>
+                                    <div className="h-2 overflow-hidden rounded-full bg-[#eadcc3]/60">
+                                        <div
+                                            className="h-full rounded-full bg-[#54170f]"
+                                            style={{ width: `${Math.min(p.percentage, 100)}%` }}
+                                        />
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <Empty>No payment data yet</Empty>
+                    )}
+                </Panel>
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-5">
+                {/* POPULAR PRODUCTS */}
+                <Panel title="Best sellers" description="Top items by orders" className="xl:col-span-3">
+                    {analytics.popularProducts?.length > 0 ? (
+                        <ol className="divide-y divide-[#c7ad78]/25">
+                            {analytics.popularProducts.map((product, index) => (
+                                <li key={product.name} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#370a06] text-sm font-semibold text-[#f2d69b]">
+                                        {index + 1}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate font-medium text-[#370a06]">{product.name}</p>
+                                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                            <Badge variant="outline" className="border-[#c7ad78]/60 text-xs text-[#7a6350]">
+                                                {product.category}
+                                            </Badge>
+                                            {product.is_spicy && (
+                                                <Badge variant="outline" className="border-[#9b552d]/50 text-xs text-[#9b552d]">
+                                                    🌶️ Spicy
+                                                </Badge>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="shrink-0 text-right">
+                                        <p className="font-semibold tabular-nums text-[#370a06]">{product.orders} orders</p>
+                                        <p className="text-sm tabular-nums text-[#7a6350]">{peso(product.revenue)}</p>
+                                    </div>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <Empty>No product data yet</Empty>
+                    )}
+                </Panel>
+
+                {/* CATEGORY PERFORMANCE */}
+                <Panel title="Revenue by category" description="Which parts of the menu earn most" className="xl:col-span-2">
+                    {analytics.categoryData?.length > 0 ? (
+                        <div className="w-full" style={{ height: Math.max(220, analytics.categoryData.length * 44) }}>
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart
+                                    data={analytics.categoryData}
+                                    layout="vertical"
+                                    margin={{ top: 0, right: 8, left: 0, bottom: 0 }}
+                                >
+                                    <CartesianGrid horizontal={false} stroke="#eadcc3" strokeDasharray="3 3" />
+                                    <XAxis type="number" {...axisProps} tickFormatter={(v) => compact(v)} />
+                                    <YAxis dataKey="category" type="category" {...axisProps} width={96} />
+                                    <Tooltip
+                                        contentStyle={tooltipStyle}
+                                        cursor={{ fill: "rgba(199,173,120,0.12)" }}
+                                        formatter={(v: number) => [peso(v), "Revenue"]}
+                                    />
+                                    <Bar dataKey="revenue" fill="#54170f" radius={[0, 4, 4, 0]} barSize={18} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    ) : (
+                        <Empty>No category data yet</Empty>
+                    )}
+                </Panel>
+            </div>
         </div>
-      </div>
-    </SidebarProvider>
-  )
+    )
 }

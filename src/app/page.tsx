@@ -1,22 +1,19 @@
-import { menuItems } from "@/data/menuData"
-import HeroSection from "@/components/sections/Hero"
-import FeaturedMenu from "@/components/sections/FeaturedMenu"
-import AboutPreview from "@/components/sections/HomePreview"
-import CTASection from "@/components/sections/CTASection"
-import TestimonialsSection from "@/components/sections/testimonials-section"
-import BlogSection from "@/components/sections/blog-section"
+import About from "../components/home/about";
+import Hero from "../components/home/hero";
+import QuoteBanner from "../components/home/quote-banner";
+import ReservationSection from "../components/home/reservation-section";
+import SignatureDishes from "../components/home/signature-dishes";
+import CTASection from "../components/cta-section";
 
 export default function Home() {
-  const featuredItems = menuItems.slice(0, 3)
-
   return (
-    <div className="min-h-screen">
-      <HeroSection />
-      <FeaturedMenu />
-      <TestimonialsSection />
-      <BlogSection />
-      <AboutPreview />
+    <main>
+      <Hero />
+      <About />
+      <QuoteBanner />
+      <SignatureDishes />
+      <ReservationSection />
       <CTASection />
-    </div>
-  )
+    </main>
+  );
 }

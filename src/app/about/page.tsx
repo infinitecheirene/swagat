@@ -1,238 +1,243 @@
-"use client"
-import { Card, CardContent } from "@/components/ui/card"
-import { Heart, Award, Users, TrendingUp } from "lucide-react"
-import { useState, useEffect } from "react"
+"use client";
 
-interface CountingCardProps {
-  icon: React.ElementType
-  title: string
-  endValue: number
-  suffix?: string
-  color: string
-  description: string
-}
+import Image from "next/image";
+import Link from "next/link";
+import CTASection from "../../components/cta-section";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpRight,
+  Flame,
+  Users,
+  Utensils,
+} from "lucide-react";
 
-const CountingCard: React.FC<CountingCardProps> = ({ icon: Icon, title, endValue, suffix = "", color, description }) => {
-  const [count, setCount] = useState(0)
+const slides = [
+  {
+    src: "/hero-banner.png",
+    alt: "The Swagat dining room",
+    caption: "The room",
+  },
+  {
+    src: "/kitchen.png",
+    alt: "Spices and dishes from the Swagat kitchen",
+    caption: "The spice",
+  },
+  {
+    src: "/biryani.png",
+    alt: "Biryani sealed and cooked over dum",
+    caption: "The dum",
+  },
+  {
+    src: "/tikka.png",
+    alt: "Tikka charred in the tandoor",
+    caption: "The tandoor",
+  },
+];
+
+const INTERVAL = 6000;
+
+const pillars = [
+  {
+    icon: Flame,
+    title: "The tandoor",
+    copy: "Clay oven, high heat. Breads and kebabs blistered to order.",
+  },
+  {
+    icon: Utensils,
+    title: "Slow curries",
+    copy: "Masalas ground and simmered until every spice finds its place.",
+  },
+  {
+    icon: Users,
+    title: "The warm table",
+    copy: "A generous dining room for long dinners, parties and banquets.",
+  },
+];
+
+export default function AboutPage() {
+  const [index, setIndex] = useState(0);
+  const touchStart = useRef<number | null>(null);
+
+  const go = useCallback(
+    (next: number) => setIndex((next + slides.length) % slides.length),
+    [],
+  );
 
   useEffect(() => {
-    const duration = 2000
-    const steps = 60
-    const increment = endValue / steps
-    const stepDuration = duration / steps
-    let current = 0
-
-    const timer = setInterval(() => {
-      current += increment
-      if (current >= endValue) {
-        setCount(endValue)
-        clearInterval(timer)
-      } else {
-        setCount(Math.floor(current))
-      }
-    }, stepDuration)
-
-    return () => clearInterval(timer)
-  }, [endValue])
+    const timer = setTimeout(() => go(index + 1), INTERVAL);
+    return () => clearTimeout(timer);
+  }, [index, go]);
 
   return (
-    <Card className="group hover:shadow-2xl transition-all duration-300 backdrop-blur-sm bg-black/50 border-orange-600/50 hover:border-orange-400">
-      <CardContent className="p-6 flex flex-col justify-center items-center text-center h-full">
-        <Icon className={`w-12 h-12 ${color} mb-4 group-hover:scale-110 transition-transform`} />
-        <div className="text-4xl font-bold mb-2 bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent">
-          {count}{suffix}
-        </div>
-        <h3 className="font-semibold text-lg mb-2 text-yellow-300">{title}</h3>
-        <p className="text-sm text-yellow-200/80 leading-relaxed">
-          {description}
-        </p>
-      </CardContent>
-    </Card>
-  )
-}
+    <main className="pt-20">
+      {/* HERO SECTION */}
+      <section
+        aria-roledescription="carousel"
+        aria-label="Swagat at Rada gallery"
+        className="relative h-[calc(100svh-5rem)] min-h-[560px] w-full overflow-hidden"
+        onTouchStart={(e) => (touchStart.current = e.touches[0].clientX)}
+        onTouchEnd={(e) => {
+          if (touchStart.current === null) return;
+          const diff = e.changedTouches[0].clientX - touchStart.current;
+          if (Math.abs(diff) > 50) go(index + (diff < 0 ? 1 : -1));
+          touchStart.current = null;
+        }}
+      >
+        {/* Slides */}
+        {slides.map((slide, i) => (
+          <div
+            key={slide.src}
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${i + 1} of ${slides.length}`}
+            aria-hidden={i !== index}
+            className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${i === index ? "opacity-100" : "opacity-0"
+              }`}
+          >
+            <Image
+              src={slide.src}
+              alt={slide.alt}
+              fill
+              priority={i === 0}
+              className="object-cover object-center"
+              sizes="100vw"
+            />
+          </div>
+        ))}
 
-const About = () => {
-  return (
-    <div className="min-h-screen py-8 relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-black via-orange-900 to-yellow-900">
-        <div className="absolute top-20 left-10 w-32 h-32 bg-gradient-to-r from-yellow-400/20 to-orange-400/20 rounded-full blur-xl animate-pulse"></div>
-        <div className="absolute top-40 right-20 w-24 h-24 bg-gradient-to-r from-orange-500/15 to-yellow-500/15 rounded-full blur-lg animate-pulse delay-1000"></div>
-        <div className="absolute bottom-32 left-1/4 w-40 h-40 bg-gradient-to-r from-yellow-300/10 to-orange-300/10 rounded-full blur-2xl animate-pulse delay-2000"></div>
-        <div className="absolute bottom-20 right-1/3 w-28 h-28 bg-gradient-to-r from-orange-400/20 to-yellow-400/20 rounded-full blur-xl animate-pulse delay-500"></div>
-      </div>
+        {/* Legibility overlays */}
+        <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-[#0d0d0b] via-[#0d0d0b]/45 to-[#0d0d0b]/10" />
+        <div className="pointer-events-none absolute inset-0 bg-linear-to-r from-[#0d0d0b]/60 via-transparent to-transparent" />
 
-      <div className="container mx-auto px-4 relative z-10">
-        <div className="text-center mb-16">
-        
-
-          <h1 className="text-4xl md:text-5xl font-bold mb-6">
-            <span className="bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent">
-              About Izakaya Tori Ichizu
-            </span>
+        {/* Content */}
+        <div className="relative mx-auto flex h-full max-w-[1500px] flex-col justify-end px-5 pb-8 md:px-10 md:pb-12">
+          <p className="text-sm text-[#ff9900]">Our story</p>
+          <h1 className="font-display mt-4 max-w-5xl text-[clamp(3rem,9vw,8rem)] font-semibold uppercase leading-[0.92]">
+            Tradition,
+            <br />
+            served <span className="italic text-[#ff9900]">alive</span>
           </h1>
-          <p className="text-xl text-yellow-200/80 max-w-3xl mx-auto leading-relaxed">
-            Welcome to Izakaya Tori Ichizu, where authentic Japanese flavors meet modern dining. Our passion for
-            Japanese cuisine drives us to bring you the most delicious and traditional dishes with a contemporary twist.
-          </p>
-        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-16">
-          <div>
-            <h2 className="text-3xl font-bold mb-6 bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent">
-              Our Story
-            </h2>
-            <div className="space-y-4 text-lg text-yellow-200/80 leading-relaxed">
-              <p>
-                Founded in 2025, Izakaya Tori Ichizu began as a small family dream to share the authentic flavors of
-                Japan with our community. What started as a humble kitchen has grown into a beloved dining destination
-                for Japanese food enthusiasts.
+          <div className="mt-8 flex flex-col gap-6 border-t border-white/20 pt-6 md:flex-row md:items-center md:justify-between">
+            <p className="max-w-md text-base leading-relaxed text-white/80 sm:text-lg">
+              Swagat at Rada brings together the warmth of Indian hospitality and
+              the confidence of modern dining.
+            </p>
+
+            <div className="flex items-center justify-between gap-6 md:justify-end">
+              <p className="text-sm text-white/70" aria-live="polite">
+                <span className="text-white">{slides[index].caption}</span>
+                <span className="ml-3 font-mono text-xs text-white/50">
+                  {index + 1} / {slides.length}
+                </span>
               </p>
-              <p>
-                Our name "Tori Ichizu" represents the essence of chicken and unity in Japanese culture - the warm,
-                welcoming feeling we want every guest to experience, like being invited into a traditional Japanese
-                izakaya where food is prepared with love and served with pride.
-              </p>
-              <p>
-                Every dish on our menu tells a story of Japanese culinary heritage, passed down through generations and
-                perfected by our dedicated chefs who trained in Tokyo and bring authentic techniques to every meal.
-              </p>
+
+              <div className="flex items-center gap-4">
+                <ul className="flex items-center gap-2" aria-label="Choose slide">
+                  {slides.map((slide, i) => (
+                    <li key={slide.src}>
+                      <button
+                        type="button"
+                        onClick={() => go(i)}
+                        aria-label={`Show ${slide.caption}`}
+                        aria-current={i === index}
+                        className="flex h-6 items-center"
+                      >
+                        <span
+                          className={`block h-[3px] transition-all duration-300 ${i === index
+                            ? "w-10 bg-[#ff9900]"
+                            : "w-6 bg-white/35 hover:bg-white/70"
+                            }`}
+                        />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => go(index - 1)}
+                    aria-label="Previous slide"
+                    className="flex h-11 w-11 items-center justify-center border border-white/30 transition-colors hover:border-[#ff9900] hover:text-[#ff9900]"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => go(index + 1)}
+                    aria-label="Next slide"
+                    className="flex h-11 w-11 items-center justify-center border border-white/30 transition-colors hover:border-[#ff9900] hover:text-[#ff9900]"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-
-          <div className="grid grid-cols-2 gap-6">
-            <CountingCard
-              icon={Heart}
-              title="Dishes Served"
-              endValue={5000}
-              suffix="+"
-              color="text-yellow-400"
-              description="Meals prepared with love and passion"
-            />
-            
-            <CountingCard
-              icon={Award}
-              title="Awards Won"
-              endValue={12}
-              color="text-orange-400"
-              description="Recognition for authentic Japanese cuisine"
-            />
-            
-            <CountingCard
-              icon={Users}
-              title="Happy Customers"
-              endValue={2500}
-              suffix="+"
-              color="text-yellow-500"
-              description="Satisfied guests and counting"
-            />
-            
-            <CountingCard
-              icon={TrendingUp}
-              title="Growth Rate"
-              endValue={95}
-              suffix="%"
-              color="text-orange-500"
-              description="Year-over-year customer satisfaction"
-            />
-          </div>
         </div>
+      </section>
 
-        <div className="bg-gradient-to-r from-orange-600/20 via-yellow-600/20 to-orange-600/20 backdrop-blur-sm rounded-2xl p-8 md:p-12 mb-16 border border-orange-600/50">
-          <div className="text-center">
-            <h2 className="text-3xl font-bold mb-6 bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent">
-              Our Mission
+      {/* STORY SECTION */}
+      <section className="mx-auto max-w-[1500px] px-5 py-16 sm:py-24 md:px-10 md:py-32">
+        <div className="grid items-center gap-10 md:grid-cols-12 md:gap-14">
+          <div className="relative min-h-[360px] overflow-hidden md:col-span-6 md:min-h-[520px]">
+            <Image
+              src="/kitchen.png"
+              alt="A dish being prepared in the Swagat kitchen"
+              fill
+              className="object-cover"
+              sizes="(max-width: 768px) 100vw, 50vw"
+            />
+            <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
+          </div>
+
+          <div className="md:col-span-6 md:pl-6">
+            <p className="text-sm text-[#ff9900]">The kitchen</p>
+            <h2 className="font-display mt-4 text-[clamp(2rem,4vw,3.4rem)] font-light leading-[1.1]">
+              Classic recipes, grounded in spice and shaped by the fire.
             </h2>
-            <p className="text-xl text-yellow-200/80 max-w-3xl mx-auto leading-relaxed">
-              To bring authentic Japanese flavors to your table while creating a warm, welcoming atmosphere where every
-              meal becomes a memorable experience. We believe in preserving traditional Japanese cooking methods while
-              embracing innovation to delight modern palates.
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-white/65 sm:text-lg">
+              From breads blistered in the tandoor to masalas simmered slowly,
+              every dish is prepared with patience, balance and a respect for the
+              ingredients.
             </p>
+
+            <Link
+              href="/menu"
+              className="group mt-10 inline-flex h-12 items-center gap-3 bg-[#ff9900] px-7 text-xs font-medium uppercase tracking-[0.2em] text-[#0d0d0b] transition-colors hover:bg-white"
+            >
+              Explore the menu
+              <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </Link>
           </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-16">
-          <div className="backdrop-blur-sm bg-black/50 rounded-xl p-6 border border-orange-600/50">
-            <h3 className="text-2xl font-bold mb-4 bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent">
-              Our Values
-            </h3>
-            <ul className="space-y-3 text-yellow-200/80">
-              <li className="flex items-start">
-                <span className="text-yellow-400 mr-2 text-xl">•</span>
-                <span>
-                  <strong className="text-yellow-300">Authenticity:</strong> Using traditional Japanese recipes and
-                  cooking methods
-                </span>
-              </li>
-              <li className="flex items-start">
-                <span className="text-yellow-400 mr-2 text-xl">•</span>
-                <span>
-                  <strong className="text-yellow-300">Quality:</strong> Sourcing the finest ingredients for every dish
-                </span>
-              </li>
-              <li className="flex items-start">
-                <span className="text-yellow-400 mr-2 text-xl">•</span>
-                <span>
-                  <strong className="text-yellow-300">Community:</strong> Creating a welcoming space for all cultures to
-                  enjoy Japanese food
-                </span>
-              </li>
-              <li className="flex items-start">
-                <span className="text-yellow-400 mr-2 text-xl">•</span>
-                <span>
-                  <strong className="text-yellow-300">Innovation:</strong> Respecting tradition while embracing modern
-                  techniques
-                </span>
-              </li>
-            </ul>
-          </div>
-
-          <div className="backdrop-blur-sm bg-black/50 rounded-xl p-6 border border-orange-600/50">
-            <h3 className="text-2xl font-bold mb-4 bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent">
-              What Makes Us Special
-            </h3>
-            <ul className="space-y-3 text-yellow-200/80">
-              <li className="flex items-start">
-                <span className="text-orange-400 mr-2 text-xl">•</span>
-                <span>Fresh yakitori grilled daily in-house using family recipes</span>
-              </li>
-              <li className="flex items-start">
-                <span className="text-orange-400 mr-2 text-xl">•</span>
-                <span>Premium Japanese chicken for our signature yakitori dishes</span>
-              </li>
-              <li className="flex items-start">
-                <span className="text-orange-400 mr-2 text-xl">•</span>
-                <span>Vegetarian and vegan options without compromising flavor</span>
-              </li>
-              <li className="flex items-start">
-                <span className="text-orange-400 mr-2 text-xl">•</span>
-                <span>Traditional Japanese table setting and dining experience</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="text-center mt-16">
-          <h2 className="text-3xl font-bold mb-6 bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent">
-            Meet Our Team
+      {/* PILLARS SECTION */}
+      <section className="border-y border-white/10 bg-[#0a0a08]">
+        <div className="mx-auto max-w-[1500px] px-5 py-16 sm:py-24 md:px-10 md:py-28">
+          <h2 className="font-display max-w-2xl text-[clamp(2rem,4vw,3.2rem)] font-light uppercase leading-[1]">
+            What we hold on to
           </h2>
-          <div className="max-w-6xl mx-auto">
-            <Card className="overflow-hidden backdrop-blur-sm bg-black/50 border-orange-600/50 py-0">
-              <CardContent className="p-0">
-                <img 
-                  src="/ourteam.jpg" 
-                  alt="Izakaya Tori Ichizu Team" 
-                  className="w-full h-[500px] object-cover"
-                />
-              </CardContent>
-            </Card>
-            <p className="text-yellow-200/80 mt-4 text-lg">
-              Our dedicated team bringing authentic Japanese flavors to your table
-            </p>
+
+          <div className="mt-12 grid gap-px border border-white/10 bg-white/10 md:grid-cols-3">
+            {pillars.map(({ icon: Icon, title, copy }) => (
+              <div key={title} className="bg-[#0a0a08] p-8 md:p-10">
+                <Icon className="h-6 w-6 text-[#ff9900]" />
+                <h3 className="font-display mt-8 text-3xl">{title}</h3>
+                <p className="mt-4 max-w-sm text-base leading-relaxed text-white/65">
+                  {copy}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
-      </div>
-    </div>
-  )
-}
+      </section>
 
-export default About
+      <CTASection />
+    </main>
+  );
+}

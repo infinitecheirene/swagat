@@ -1,20 +1,33 @@
 "use client"
 
-import { useTheme } from "next-themes"
-import { Toaster as Sonner, ToasterProps } from "sonner"
+import { Toaster as Sonner, type ToasterProps } from "sonner"
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
-
+const Toaster = (props: ToasterProps) => {
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      position="top-right"
+      duration={4000}
+      closeButton
+      richColors
+      theme="light"
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
+          "--normal-bg": "#fffdf8",
+          "--normal-text": "#370a06",
+          "--normal-border": "rgba(199, 173, 120, 0.5)",
+          "--success-bg": "#f3e8d6",
+          "--success-text": "#370a06",
+          "--success-border": "rgba(199, 173, 120, 0.65)",
+          "--error-bg": "#f8e9e4",
+          "--error-text": "#54170f",
+          "--error-border": "rgba(155, 85, 45, 0.45)",
+          "--warning-bg": "#fbf3df",
+          "--warning-text": "#54170f",
+          "--warning-border": "rgba(199, 173, 120, 0.65)",
+          "--info-bg": "#f3e8d6",
+          "--info-text": "#370a06",
+          "--info-border": "rgba(199, 173, 120, 0.5)",
         } as React.CSSProperties
       }
       {...props}

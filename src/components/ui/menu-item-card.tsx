@@ -12,7 +12,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog"
 import { Plus, Flame, Leaf, ShoppingCart, X } from "lucide-react"
-import { useCartStore } from "@/store/cartStore"
+import { useCart } from "@/components/cart-provider"
 import { useAuthStore } from "@/store/authStore"
 import { toast } from "@/hooks/use-toast"
 import type { MenuItem } from "@/types"
@@ -32,7 +32,7 @@ const getImageUrl = (imagePath: unknown): string => {
 }
 
 export default function MenuItemCard({ item }: MenuItemCardProps) {
-  const addItem = useCartStore((state) => state.addItem)
+  const { addItem } = useCart()
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn)
   const router = useRouter()
 
@@ -49,7 +49,12 @@ export default function MenuItemCard({ item }: MenuItemCardProps) {
       router.push("/login")
       return
     }
-    addItem(item)
+    addItem({
+      id: String(item.id),
+      name: item.name,
+      price: Number(item.price),
+      image: getImageUrl(item.image),
+    })
     toast({ title: "Added to cart!", description: `${item.name} has been added to your cart.` })
   }
 

@@ -8,9 +8,6 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { Trash2, Edit2, Plus, X } from "lucide-react"
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { AppSidebar } from "@/components/app-sidebar"
-import { useIsMobile } from "@/hooks/use-mobile"
 
 interface BlogPost {
   id: number
@@ -28,7 +25,6 @@ export default function BlogPostsAdmin() {
   const [isAdding, setIsAdding] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const { toast } = useToast()
-  const isMobile = useIsMobile()
 
   const [formData, setFormData] = useState({
     title: "",
@@ -144,29 +140,17 @@ export default function BlogPostsAdmin() {
 
   if (loading) {
     return (
-      <SidebarProvider defaultOpen={!isMobile}>
-        <AppSidebar />
-        <div className="flex-1 flex items-center justify-center p-8">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-            <p className="text-muted-foreground">Loading blog posts...</p>
-          </div>
+      <div className="flex min-h-[50vh] items-center justify-center p-8">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading blog posts...</p>
         </div>
-      </SidebarProvider>
+      </div>
     )
   }
 
   return (
-    <SidebarProvider defaultOpen={!isMobile}>
-      <AppSidebar />
-      <div className="flex-1 flex flex-col">
-        <div className="flex items-center gap-2 p-4 border-b bg-background">
-          <SidebarTrigger />
-          <h1 className="text-lg font-semibold">Blog Posts</h1>
-        </div>
-
-        <div className="flex-1 overflow-auto">
-          <div className="p-6 md:p-8 max-w-5xl mx-auto">
+    <div className="p-4 md:p-8 max-w-5xl mx-auto">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
               <div>
@@ -348,9 +332,6 @@ export default function BlogPostsAdmin() {
                 ))
               )}
             </div>
-          </div>
-        </div>
-      </div>
-    </SidebarProvider>
+    </div>
   )
 }

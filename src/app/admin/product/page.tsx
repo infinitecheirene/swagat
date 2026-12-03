@@ -1,47 +1,45 @@
 "use client"
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import type React from "react"
 
-import { AppSidebar } from "@/components/app-sidebar"
+import type React from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import Image from "next/image"
+import * as DialogPrimitive from "@radix-ui/react-dialog"
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Edit,
+  Eye,
+  Flame,
+  Leaf,
+  Loader2,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react"
+
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import {
-  MoreHorizontal,
-  Eye,
-  Plus,
-  Search,
-  Loader2,
-  ArrowUpDown,
-  Edit,
-  Trash2,
-  Upload,
-  Flame,
-  Leaf,
-  Star,
-} from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,1007 +49,1306 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
-import { useState, useEffect, useRef, type FormEvent } from "react"
-import { useRouter } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
-import {
-  type ColumnDef,
-  type ColumnFiltersState,
-  type RowSelectionState,
-  useReactTable,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-} from "@tanstack/react-table"
-import { Checkbox } from "@/components/ui/checkbox"
-import Image from "next/image"
+import { getUserFriendlyErrorMessage } from "@/lib/errors"
+import { ErrorState } from "@/components/ui/error-state"
+import { canonicalDishUrl, slugifyDishName } from "@/lib/menu-data"
+import { cn } from "@/lib/utils"
 
-// Product data type
 interface Product {
   id: number
   name: string
   description: string
   price: number | string
-  image: string
+  image: string | null
   category: string
   is_spicy?: boolean
   is_vegetarian?: boolean
-  is_featured?: boolean
+  full_description?: string
+  vegan_option?: boolean
+  spice_level?: "Mild" | "Medium" | "Spicy"
+  allergens?: string
+  discounted_price?: number | string | null
+  is_swagat_favorite?: boolean
+  slug?: string
+  meta_title?: string
+  meta_description?: string
+  canonical_url?: string
+  og_image?: string
   created_at: string
   updated_at: string
 }
 
 const categories = [
   "Appetizers",
-  "Main Course",
-  "Desserts",
-  "Beverages",
-  "Korean BBQ",
-  "Noodles",
-  "Rice Dishes",
-  "Soups",
-    "Sashimi",
-   "Add-ons",
+  "Seafood Specialties",
+  "Paneer Specialties",
+  "Indian Soup",
+  "Vegetarian Specialties",
+  "Grilled in the Claypot",
+  "Biryani Specialties",
+  "Raita (goes with biryani)",
+  "Rice and Bread",
+  "Chicken Specialties",
+  "Mutton Specialties",
+  "Dessert",
 ]
 
-const getImageUrl = (imagePath: string): string => {
-  if (!imagePath) {
-    return "/placeholder-food.jpg"
+type SortKey = "name" | "category" | "price" | "created_at"
+type SortDir = "asc" | "desc"
+type PropertyFilter = "all" | "favorite" | "spicy" | "vegetarian"
+
+const sortOptions = [
+  { value: "created_at:desc", label: "Newest first" },
+  { value: "created_at:asc", label: "Oldest first" },
+  { value: "name:asc", label: "Name A–Z" },
+  { value: "name:desc", label: "Name Z–A" },
+  { value: "price:asc", label: "Price low to high" },
+  { value: "price:desc", label: "Price high to low" },
+  { value: "category:asc", label: "Category A–Z" },
+]
+
+const propertyOptions = [
+  { value: "all", label: "All dishes" },
+  { value: "favorite", label: "Swagat Favorite" },
+  { value: "spicy", label: "Spicy" },
+  { value: "vegetarian", label: "Vegetarian" },
+]
+
+const spiceOptions = [
+  { value: "Mild", label: "Mild" },
+  { value: "Medium", label: "Medium" },
+  { value: "Spicy", label: "Spicy" },
+]
+
+const pageSizeOptions = [
+  { value: "10", label: "10" },
+  { value: "25", label: "25" },
+  { value: "50", label: "50" },
+  { value: "all", label: "All" },
+]
+
+const emptyForm = {
+  name: "",
+  description: "",
+  price: "",
+  category: "",
+  is_spicy: false,
+  is_vegetarian: false,
+  is_swagat_favorite: false,
+  vegan_option: false,
+  spice_level: "Mild" as "Mild" | "Medium" | "Spicy",
+  full_description: "",
+  allergens: "",
+  discounted_price: "",
+  slug: "",
+  meta_title: "",
+  meta_description: "",
+  canonical_url: "",
+  og_image: "",
+}
+type FormState = typeof emptyForm
+type FormErrors = Partial<Record<"name" | "description" | "price" | "category", string>>
+
+const toggles: { name: "is_spicy" | "is_vegetarian" | "is_swagat_favorite"; label: string }[] = [
+  { name: "is_swagat_favorite", label: "Swagat favorite" },
+  { name: "is_spicy", label: "Spicy" },
+  { name: "is_vegetarian", label: "Vegetarian" },
+]
+
+const outlineBtn = "border-[#c7ad78]/50 text-[#370a06] hover:bg-[#c7ad78]/15"
+const primaryBtn = "bg-[#370a06] text-[#fffdf8] hover:bg-[#54170f]"
+const inputCls =
+  "border-[#c7ad78]/50 bg-[#fffdf8] text-[#370a06] placeholder:text-[#9b8068] focus-visible:ring-[#9b552d]"
+// Solid backgrounds for every floating surface, so they never depend on theme tokens being defined.
+const popoverCls = "border-[#c7ad78]/40 bg-[#fffdf8] text-[#370a06] shadow-xl"
+const itemCls = "focus:bg-[#c7ad78]/20 focus:text-[#370a06]"
+
+const getImageUrl = (imagePath: string | null): string => {
+  if (!imagePath) return "/placeholder-food.jpg"
+  if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) return imagePath
+
+  const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+  const fullPath = imagePath.startsWith("images/products/") ? imagePath : `images/products/${imagePath}`
+  return `${base}/${fullPath}`
+}
+
+const toNumber = (v: number | string | null | undefined) => {
+  const n = typeof v === "string" ? Number.parseFloat(v) : (v ?? 0)
+  return Number.isFinite(n) ? n : 0
+}
+const peso = (v: number | string | null | undefined) =>
+  `₱${toNumber(v).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+const formatDate = (iso: string, long = false) =>
+  new Date(iso).toLocaleDateString("en-US", { month: long ? "long" : "short", day: "2-digit", year: "numeric" })
+
+const hasDiscount = (p: Product) =>
+  p.discounted_price !== null &&
+  p.discounted_price !== undefined &&
+  p.discounted_price !== "" &&
+  toNumber(p.discounted_price) > 0 &&
+  toNumber(p.discounted_price) < toNumber(p.price)
+
+const isSwagatFavorite = (p: Product) => Boolean(p.is_swagat_favorite)
+
+const DESCRIPTION_PREVIEW_LENGTH = 160
+
+function createDescriptionPreview(value: string) {
+  const normalized = value.replace(/\s+/g, " ").trim()
+  if (normalized.length <= DESCRIPTION_PREVIEW_LENGTH) return normalized
+
+  const excerpt = normalized.slice(0, DESCRIPTION_PREVIEW_LENGTH - 1)
+  const wordBoundary = excerpt.lastIndexOf(" ")
+  return `${excerpt.slice(0, wordBoundary > 0 ? wordBoundary : excerpt.length).trimEnd()}…`
+}
+
+function createMetaDescription(fullDescription: string, shortDescription: string) {
+  return createDescriptionPreview(fullDescription || shortDescription)
+}
+
+function productToForm(p: Product): FormState {
+  const slug = p.slug || slugifyDishName(p.name || "")
+  return {
+    name: p.name || "",
+    description: p.description || "",
+    price: p.price !== null && p.price !== undefined ? String(p.price) : "",
+    category: p.category || "",
+    is_spicy: !!p.is_spicy,
+    is_vegetarian: !!p.is_vegetarian,
+    is_swagat_favorite: isSwagatFavorite(p),
+    vegan_option: !!p.vegan_option,
+    spice_level: p.spice_level || "Mild",
+    full_description: p.full_description || "",
+    allergens: p.allergens || "",
+    discounted_price: p.discounted_price?.toString() || "",
+    slug,
+    meta_title: p.meta_title || "",
+    meta_description: p.meta_description || "",
+    canonical_url: p.canonical_url || canonicalDishUrl(slug),
+    og_image: p.og_image || "",
   }
+}
 
-  if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) {
-    return imagePath
-  }
+function AppSelect({
+  value,
+  onValueChange,
+  options,
+  placeholder,
+  className,
+  id,
+  disabled,
+  invalid,
+  label,
+}: {
+  value: string
+  onValueChange: (v: string) => void
+  options: { value: string; label: string }[]
+  placeholder?: string
+  className?: string
+  id?: string
+  disabled?: boolean
+  invalid?: boolean
+  label?: string
+}) {
+  return (
+    <Select value={value} onValueChange={onValueChange} disabled={disabled}>
+      <SelectTrigger id={id} aria-label={label} aria-invalid={invalid} className={cn(inputCls, className)}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent className={popoverCls}>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value} className={itemCls}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
 
-  const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+function FormModal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  description: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#1a0806]/70 backdrop-blur-sm" />
+        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-[#c7ad78]/40 bg-[#fffdf8] text-[#370a06] shadow-2xl outline-none">
+          <header className="shrink-0 border-b border-[#c7ad78]/30 bg-[#fffdf8] px-6 py-4 pr-14">
+            <DialogPrimitive.Title className="font-serif text-xl font-semibold text-[#370a06]">{title}</DialogPrimitive.Title>
+            <DialogPrimitive.Description className="mt-1 text-sm text-[#7a6350]">{description}</DialogPrimitive.Description>
+          </header>
+          {children}
+          <DialogPrimitive.Close
+            aria-label="Close"
+            className="absolute right-4 top-4 rounded-md p-1.5 text-[#7a6350] transition-colors hover:bg-[#c7ad78]/20 hover:text-[#370a06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9b552d]"
+          >
+            <X className="h-4 w-4" />
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  )
+}
 
-  let fullPath = imagePath
-  if (!imagePath.startsWith("images/products/")) {
-    fullPath = `images/products/${imagePath}`
-  }
+function Thumb({ product, size }: { product: Product; size: number }) {
+  return (
+    <div
+      className="relative shrink-0 overflow-hidden rounded-lg border border-[#c7ad78]/30 bg-[#f7f2e8]"
+      style={{ width: size, height: size }}
+    >
+      <Image src={getImageUrl(product.image)} alt={product.name} fill sizes={`${size}px`} className="object-cover" />
+    </div>
+  )
+}
 
-  return `${API_BASE_URL}/${fullPath}`
+function PropertyBadges({ p, showLabels = true }: { p: Product; showLabels?: boolean }) {
+  const favorite = isSwagatFavorite(p)
+  const none = !favorite && !p.is_spicy && !p.is_vegetarian
+  if (none) return <span className="text-xs text-[#9b8068]">—</span>
+
+  return (
+    <div className="flex flex-wrap gap-1">
+      {favorite && (
+        <Badge variant="secondary" className="gap-1 bg-[#c7ad78]/30 px-1.5 text-xs font-medium text-[#5c3d0e]">
+          <Star className="h-3 w-3" />
+          {showLabels && "Swagat Favorite"}
+        </Badge>
+      )}
+      {p.is_spicy && (
+        <Badge variant="secondary" className="gap-1 bg-[#9b2c1f]/10 px-1.5 text-xs font-medium text-[#9b2c1f]">
+          <Flame className="h-3 w-3" />
+          {showLabels && "Spicy"}
+        </Badge>
+      )}
+      {p.is_vegetarian && (
+        <Badge variant="secondary" className="gap-1 bg-green-700/10 px-1.5 text-xs font-medium text-green-800">
+          <Leaf className="h-3 w-3" />
+          {showLabels && "Vegetarian"}
+        </Badge>
+      )}
+    </div>
+  )
+}
+
+function PriceText({ p, className }: { p: Product; className?: string }) {
+  return hasDiscount(p) ? (
+    <span className={cn("tabular-nums", className)}>
+      <span className="font-semibold text-[#370a06]">{peso(p.discounted_price)}</span>{" "}
+      <span className="text-xs text-[#9b8068] line-through">{peso(p.price)}</span>
+    </span>
+  ) : (
+    <span className={cn("font-semibold tabular-nums text-[#370a06]", className)}>{peso(p.price)}</span>
+  )
+}
+
+function RowActions({
+  product,
+  onEdit,
+  onDelete,
+}: {
+  product: Product
+  onView?: (p: Product) => void
+  onEdit: (p: Product) => void
+  onDelete: (p: Product) => void
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        onClick={(e) => {
+          e.stopPropagation() // don't also open the details dialog
+          onEdit(product)
+        }}
+        aria-label={`Edit ${product.name}`}
+        className="h-8 w-8 text-[#370a06] hover:bg-[#c7ad78]/20"
+      >
+        <Edit className="h-4 w-4" />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        onClick={(e) => {
+          e.stopPropagation()
+          onDelete(product) // opens the confirmation dialog
+        }}
+        aria-label={`Delete ${product.name}`}
+        className="h-8 w-8 text-red-700 hover:bg-red-50 hover:text-red-700"
+      >
+        <Trash2 className="h-4 w-4" />
+      </Button>
+    </div>
+  )
+}
+
+function ProductCard({
+  product,
+  onView,
+  onEdit,
+  onDelete,
+}: {
+  product: Product
+  onView: (p: Product) => void
+  onEdit: (p: Product) => void
+  onDelete: (p: Product) => void
+}) {
+  return (
+    <article
+      onClick={() => onView(product)}
+      className="flex min-w-0 cursor-pointer gap-3 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] p-3 transition-all hover:border-[#c7ad78] hover:bg-[#f7f2e8]/50"
+    >
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="truncate font-semibold text-[#370a06]">{product.name}</h3>
+            <p className="text-xs text-[#7a6350]">{product.category}</p>
+          </div>
+          <RowActions product={product} onView={onView} onEdit={onEdit} onDelete={onDelete} />
+        </div>
+
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
+          <PriceText p={product} className="text-sm" />
+          <PropertyBadges p={product} showLabels={false} />
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function Kpi({ label, value, note, dark = false }: { label: string; value: string; note: string; dark?: boolean }) {
+  return (
+    <div className={cn("p-5 sm:p-6", dark ? "bg-[#370a06] text-[#f3e8d6]" : "bg-[#fffdf8]")}>
+      <p className={cn("text-sm", dark ? "text-[#e9dfd0]/70" : "text-[#7a6350]")}>{label}</p>
+      <p className={cn("mt-2 font-serif text-2xl font-semibold sm:text-3xl", dark ? "text-[#f2d69b]" : "text-[#370a06]")}>
+        {value}
+      </p>
+      <p className={cn("mt-1 text-xs", dark ? "text-[#e9dfd0]/70" : "text-[#9b8068]")}>{note}</p>
+    </div>
+  )
+}
+
+function SortHeader({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string
+  sortKey: SortKey
+  sort: { key: SortKey; dir: SortDir }
+  onSort: (k: SortKey) => void
+  className?: string
+}) {
+  const active = sort.key === sortKey
+  const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown
+  return (
+    <th scope="col" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={cn("px-4 py-3 text-left", className)}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className="inline-flex items-center gap-1.5 font-medium text-[#370a06] hover:text-[#9b552d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9b552d]"
+      >
+        {label}
+        <Icon className={cn("h-3.5 w-3.5", !active && "opacity-40")} />
+      </button>
+    </th>
+  )
+}
+
+function PageSkeleton() {
+  const bone = "animate-pulse rounded bg-[#c7ad78]/25"
+  return (
+    <div className="mx-auto w-full max-w-7xl space-y-6" aria-busy="true" aria-label="Loading products">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#c7ad78]/30 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-28 bg-[#fffdf8] p-5">
+            <div className={cn(bone, "h-4 w-1/2")} />
+            <div className={cn(bone, "mt-3 h-7 w-2/3")} />
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-3">
+        <div className={cn(bone, "h-10 flex-1")} />
+        <div className={cn(bone, "h-10 w-36")} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="flex gap-3 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] p-3">
+            <div className={cn(bone, "h-[88px] w-[88px]")} />
+            <div className="flex-1 space-y-2">
+              <div className={cn(bone, "h-4 w-2/3")} />
+              <div className={cn(bone, "h-3 w-1/3")} />
+              <div className={cn(bone, "h-4 w-1/4")} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] lg:block">
+        <div className="h-11 bg-[#f7f2e8]" />
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-4 border-t border-[#c7ad78]/25 px-4 py-3">
+            <div className={cn(bone, "h-12 w-12")} />
+            <div className={cn(bone, "h-4 w-48")} />
+            <div className={cn(bone, "ml-auto h-4 w-24")} />
+            <div className={cn(bone, "h-4 w-20")} />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function FormField({ label, htmlFor, error, hint, children }: { label: string; htmlFor?: string; error?: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={htmlFor} className="text-sm font-medium text-[#370a06]">
+        {label}
+      </Label>
+      {children}
+      {hint && <p className="text-xs text-[#7a6350]">{hint}</p>}
+      {error && <p className="text-xs text-[#9b2c1f]">{error}</p>}
+    </div>
+  )
 }
 
 export default function ProductsAdminPage() {
+  const { toast } = useToast()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const hasLoadedRef = useRef(false)
+
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
-  const { toast } = useToast()
-  const router = useRouter()
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
-  const [globalFilter, setGlobalFilter] = useState("")
-  const [itemsPerPage, setItemsPerPage] = useState<number>(10)
-  const [currentPage, setCurrentPage] = useState<number>(1)
+  // search / filter / sort / pagination
+  const [search, setSearch] = useState("")
+  const [category, setCategory] = useState("all")
+  const [property, setProperty] = useState<PropertyFilter>("all")
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "created_at", dir: "desc" })
+  const [pageSize, setPageSize] = useState("10")
+  const [page, setPage] = useState(1)
 
-  const [isMobile, setIsMobile] = useState(false)
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768)
-    }
-    checkMobile()
-    window.addEventListener("resize", checkMobile)
-    return () => window.removeEventListener("resize", checkMobile)
-  }, [])
+  // overlays
+  const [viewing, setViewing] = useState<Product | null>(null)
+  const [toDelete, setToDelete] = useState<Product | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const [newFormData, setNewFormData] = useState({
-    name: "",
-    description: "",
-    price: "",
-    category: "",
-    is_spicy: false,
-    is_vegetarian: false,
-    is_featured: false,
-  })
+  // add / edit form (one modal for both)
+  const [isFormOpen, setIsFormOpen] = useState(false)
+  const [editing, setEditing] = useState<Product | null>(null)
+  const [loadingEdit, setLoadingEdit] = useState(false)
+  const [form, setForm] = useState<FormState>(emptyForm)
+  const [formErrors, setFormErrors] = useState<FormErrors>({})
   const [selectedImage, setSelectedImage] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
-  const [isCreating, setIsCreating] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
 
-  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const busy = isSaving || loadingEdit
 
-  const formatPrice = (price: number | string): string => {
-    const numPrice = typeof price === "string" ? Number.parseFloat(price) : price
-    return numPrice.toFixed(2)
+  /* ---------- data ---------- */
+
+  const fetchProducts = useCallback(async () => {
+    const initial = !hasLoadedRef.current
+    if (initial) setLoading(true)
+    setLoadError(null)
+
+    try {
+      const response = await fetch("/api/product?paginate=false")
+      const result = await response.json()
+      if (!response.ok) throw new Error(`Request failed (${response.status})`)
+      if (!Array.isArray(result)) throw new Error("The product list response was invalid.")
+
+      setProducts(result)
+      hasLoadedRef.current = true
+    } catch (error: unknown) {
+      const message = getUserFriendlyErrorMessage(error, "Unable to load products.")
+      if (initial) setLoadError(message)
+      else toast({ variant: "destructive", title: "Refresh failed", description: message })
+    } finally {
+      if (initial) setLoading(false)
+    }
+  }, [toast])
+
+  useEffect(() => {
+    void fetchProducts()
+  }, [fetchProducts])
+
+  const kpis = useMemo(() => {
+    const total = products.length
+    const avg = total ? products.reduce((n, p) => n + toNumber(p.price), 0) / total : 0
+    return {
+      total,
+      categories: new Set(products.map((p) => p.category).filter(Boolean)).size,
+      favorites: products.filter(isSwagatFavorite).length,
+      avg,
+    }
+  }, [products])
+
+  const categoryOptions = useMemo(
+    () => Array.from(new Set([...categories, ...products.map((p) => p.category).filter(Boolean)])),
+    [products]
+  )
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+
+    const list = products.filter((p) => {
+      if (category !== "all" && p.category !== category) return false
+      if (property === "favorite" && !isSwagatFavorite(p)) return false
+      if (property === "spicy" && !p.is_spicy) return false
+      if (property === "vegetarian" && !p.is_vegetarian) return false
+      if (q && !`${p.name} ${p.category} ${p.description ?? ""}`.toLowerCase().includes(q)) return false
+      return true
+    })
+
+    const dir = sort.dir === "asc" ? 1 : -1
+    return [...list].sort((a, b) => {
+      switch (sort.key) {
+        case "price":
+          return (toNumber(a.price) - toNumber(b.price)) * dir
+        case "created_at":
+          return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * dir
+        default:
+          return String(a[sort.key] ?? "").localeCompare(String(b[sort.key] ?? "")) * dir
+      }
+    })
+  }, [products, search, category, property, sort])
+
+  const size = pageSize === "all" ? Math.max(filtered.length, 1) : parseInt(pageSize, 10)
+  const totalPages = Math.max(1, Math.ceil(filtered.length / size))
+  const currentPage = Math.min(page, totalPages)
+  const startIndex = (currentPage - 1) * size
+  const pageRows = filtered.slice(startIndex, startIndex + size)
+  const activeFilters = (category !== "all" ? 1 : 0) + (property !== "all" ? 1 : 0) + (search.trim() ? 1 : 0)
+
+  useEffect(() => {
+    setPage(1)
+  }, [search, category, property, sort, pageSize])
+
+  const clearFilters = () => {
+    setSearch("")
+    setCategory("all")
+    setProperty("all")
   }
 
-  const handleNewFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const toggleSort = (key: SortKey) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }))
+ 
+  const resetForm = () => {
+    setForm(emptyForm)
+    setFormErrors({})
+    setSelectedImage(null)
+    setImagePreview(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
+  const openCreate = () => {
+    resetForm()
+    setEditing(null)
+    setIsFormOpen(true)
+  }
+
+  const closeForm = () => {
+    if (isSaving) return
+    setIsFormOpen(false)
+    setEditing(null)
+    setLoadingEdit(false)
+    resetForm()
+  }
+
+  const openEdit = async (p: Product) => {
+    setViewing(null)
+    resetForm()
+    setEditing(p)
+    setForm(productToForm(p))
+    setIsFormOpen(true)
+    setLoadingEdit(true)
+
+    // fetch the full record so SEO fields are never saved back blank
+    try {
+      const response = await fetch(`/api/product/${p.id}`)
+      if (!response.ok) throw new Error(`Request failed (${response.status})`)
+      const detail: Product = await response.json()
+      setEditing(detail)
+      setForm(productToForm(detail))
+    } catch (error: unknown) {
+      toast({
+        variant: "destructive",
+        title: "Couldn’t load product details",
+        description: getUserFriendlyErrorMessage(error, "Close this window and try again."),
+      })
+      setIsFormOpen(false)
+      setEditing(null)
+      resetForm()
+    } finally {
+      setLoadingEdit(false)
+    }
+  }
+
+  const handleFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
-    setNewFormData((prev) => ({ ...prev, [name]: value }))
+    setForm((prev) => {
+      if (name === "full_description") {
+        const updateShortDescription =
+          !prev.description || prev.description === createDescriptionPreview(prev.full_description)
+        const updateMetaDescription =
+          !prev.meta_description ||
+          prev.meta_description === createMetaDescription(prev.full_description, prev.description)
+        const description = updateShortDescription ? createDescriptionPreview(value) : prev.description
+
+        return {
+          ...prev,
+          full_description: value,
+          ...(updateShortDescription ? { description } : {}),
+          ...(updateMetaDescription ? { meta_description: createMetaDescription(value, description) } : {}),
+        }
+      }
+
+      if (name === "description") {
+        const updateMetaDescription =
+          !prev.meta_description ||
+          prev.meta_description === createMetaDescription(prev.full_description, prev.description)
+
+        return {
+          ...prev,
+          description: value,
+          ...(updateMetaDescription ? { meta_description: createMetaDescription(prev.full_description, value) } : {}),
+        }
+      }
+
+      if (name !== "name") return { ...prev, [name]: value }
+
+      const nextSlug = slugifyDishName(value)
+      const updateSlug = !prev.slug || prev.slug === slugifyDishName(prev.name)
+      const updateCanonical = !prev.canonical_url || prev.canonical_url === canonicalDishUrl(prev.slug)
+      const updateMetaTitle = !prev.meta_title || prev.meta_title === prev.name
+      return {
+        ...prev,
+        name: value,
+        ...(updateMetaTitle ? { meta_title: value } : {}),
+        ...(updateSlug ? { slug: nextSlug } : {}),
+        ...(updateCanonical && updateSlug ? { canonical_url: canonicalDishUrl(nextSlug) } : {}),
+      }
+    })
   }
 
-  const handleSwitchChange = (name: string, value: boolean) => {
-    setNewFormData((prev) => ({ ...prev, [name]: value }))
-  }
-
-  const handleCategoryChange = (value: string) => {
-    setNewFormData((prev) => ({ ...prev, category: value }))
-  }
+  const handleSlugChange = (value: string) =>
+    setForm((prev) => {
+      const updateCanonical = !prev.canonical_url || prev.canonical_url === canonicalDishUrl(prev.slug)
+      return { ...prev, slug: value, ...(updateCanonical ? { canonical_url: canonicalDishUrl(value) } : {}) }
+    })
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) {
-      setSelectedImage(file)
-      const reader = new FileReader()
-      reader.onload = () => {
-        setImagePreview(reader.result as string)
-      }
-      reader.readAsDataURL(file)
-    }
+    if (!file) return
+    setSelectedImage(file)
+    const reader = new FileReader()
+    reader.onload = () => setImagePreview(reader.result as string)
+    reader.readAsDataURL(file)
   }
 
-  const handleCreateSubmit = async (e: FormEvent) => {
+  const validate = (): FormErrors => {
+    const errors: FormErrors = {}
+    if (!form.name.trim()) errors.name = "Enter the dish name."
+    if (!form.description.trim()) errors.description = "Add a short description."
+    if (form.price === "" || toNumber(form.price) < 0) errors.price = "Enter a price of 0 or more."
+    if (!form.category) errors.category = "Choose a category."
+    return errors
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setIsCreating(true)
+    const errors = validate()
+    setFormErrors(errors)
+    const firstInvalid = (["name", "description", "price"] as const).find((k) => errors[k])
+    if (firstInvalid) document.getElementById(firstInvalid)?.focus()
+    if (Object.keys(errors).length) return
 
+    setIsSaving(true)
     try {
-      const formData = new FormData()
-      formData.append("name", newFormData.name)
-      formData.append("description", newFormData.description)
-      formData.append("price", newFormData.price)
-      formData.append("category", newFormData.category)
-      formData.append("is_spicy", newFormData.is_spicy.toString())
-      formData.append("is_vegetarian", newFormData.is_vegetarian.toString())
-      formData.append("is_featured", newFormData.is_featured.toString())
+      const body = new FormData()
+      Object.entries(form).forEach(([key, value]) => body.append(key, String(value)))
+      if (selectedImage) body.append("image", selectedImage)
+      if (editing) body.append("_method", "PUT") // Laravel reads PUT via POST for file uploads
 
-      if (selectedImage) {
-        formData.append("image", selectedImage)
-      }
-
-      const response = await fetch("/api/product", {
-        method: "POST",
-        body: formData,
-      })
-
+      const response = await fetch(editing ? `/api/product/${editing.id}` : "/api/product", { method: "POST", body })
       const result = await response.json()
-      if (!response.ok) {
-        throw new Error(result.message || "Failed to create product.")
-      }
+      if (!response.ok) throw new Error(result.message || `Failed to ${editing ? "update" : "create"} product.`)
 
       toast({
-        title: "Success",
-        description: "Product created successfully!",
+        title: editing ? "Product updated" : "Product created",
+        description: editing ? `${form.name.trim()} was saved.` : `${form.name.trim()} was added to the menu.`,
       })
-
-      setIsCreateModalOpen(false)
+      setIsSaving(false)
+      setIsFormOpen(false)
+      setEditing(null)
       resetForm()
-      fetchProducts()
-    } catch (error: any) {
-      console.error("Error creating product:", error)
+      void fetchProducts()
+    } catch (error: unknown) {
       toast({
         variant: "destructive",
-        title: "Error",
-        description: error.message || "There was an error creating the product.",
+        title: editing ? "Couldn’t update product" : "Couldn’t create product",
+        description: getUserFriendlyErrorMessage(error, "Something went wrong. Please try again."),
       })
     } finally {
-      setIsCreating(false)
+      setIsSaving(false)
     }
   }
 
-  const resetForm = () => {
-    setNewFormData({
-      name: "",
-      description: "",
-      price: "",
-      category: "",
-      is_spicy: false,
-      is_vegetarian: false,
-      is_featured: false,
-    })
-    setSelectedImage(null)
-    setImagePreview(null)
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ""
-    }
-  }
+  /* ---------- delete ---------- */
 
-  const handleDelete = async (id: number) => {
-    setDeletingId(id)
+  const confirmDelete = async () => {
+    if (!toDelete) return
+    setDeleting(true)
     try {
-      const response = await fetch(`/api/product/${id}`, {
-        method: "DELETE",
-      })
-      const result = await response.json()
-      if (!response.ok) {
-        throw new Error(result.message || "Failed to delete product.")
-      }
-      toast({
-        title: "Success",
-        description: "Product deleted successfully!",
-      })
-      fetchProducts()
-    } catch (error: any) {
-      console.error("Error deleting product:", error)
+      const response = await fetch(`/api/product/${toDelete.id}`, { method: "DELETE" })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || "Failed to delete product.")
+
+      setProducts((list) => list.filter((p) => p.id !== toDelete.id))
+      toast({ title: "Product deleted", description: `${toDelete.name} was removed from the menu.` })
+      setToDelete(null)
+      void fetchProducts()
+    } catch (error: unknown) {
       toast({
         variant: "destructive",
-        title: "Error",
-        description: error.message || "There was an error deleting the product.",
+        title: "Couldn’t delete product",
+        description: getUserFriendlyErrorMessage(error, "There was an error deleting the product."),
       })
     } finally {
-      setDeletingId(null)
+      setDeleting(false)
     }
   }
 
-  const fetchProducts = async () => {
-    try {
-      setLoading(true)
-      const response = await fetch("/api/product?paginate=false")
-      const result = await response.json()
-      if (response.ok) {
-        console.log("Fetched products:", result.length) // Debug log
-        setProducts(result)
-      } else {
-        throw new Error(result.message || "Failed to fetch products")
-      }
-    } catch (error) {
-      console.error("Failed to fetch products:", error)
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to load products",
-      })
-    } finally {
-      setLoading(false)
-    }
-  }
+  if (loading) return <PageSkeleton />
 
-  useEffect(() => {
-    fetchProducts()
-  }, [])
-
-  const columns: ColumnDef<Product>[] = [
-    {
-      id: "select",
-      header: ({ table }) => (
-        <Checkbox
-          checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && "indeterminate")}
-          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label="Select all"
-        />
-      ),
-      cell: ({ row }) => (
-        <Checkbox
-          checked={row.getIsSelected()}
-          onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label="Select row"
-        />
-      ),
-      enableSorting: false,
-      enableHiding: false,
-    },
-    {
-      accessorKey: "image",
-      header: "Image",
-      cell: ({ row }) => (
-        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden flex-shrink-0">
-          <Image
-            src={getImageUrl(row.original.image) || "/placeholder.svg"}
-            alt={row.original.name}
-            width={48}
-            height={48}
-            className="object-cover w-full h-full"
-          />
-        </div>
-      ),
-    },
-    {
-      accessorKey: "name",
-      header: ({ column }) => (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="p-0 h-auto font-normal"
-        >
-          Product Name
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-      cell: ({ row }) => (
-        <div className="min-w-0">
-          <div className="font-semibold text-gray-900 truncate">{row.original.name}</div>
-          <div className="text-xs text-gray-500 sm:hidden truncate">{row.original.category}</div>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "category",
-      header: ({ column }) => (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="p-0 h-auto font-normal hidden sm:flex"
-        >
-          Category
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-      cell: ({ row }) => (
-        <Badge variant="outline" className="text-xs hidden sm:inline-flex">
-          {row.original.category}
-        </Badge>
-      ),
-    },
-    {
-      accessorKey: "price",
-      header: ({ column }) => (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="p-0 h-auto font-normal"
-        >
-          Price
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-      cell: ({ row }) => <div className="font-semibold text-middle">₱{formatPrice(row.original.price)}</div>,
-    },
-    {
-      accessorKey: "properties",
-      header: "Properties",
-      cell: ({ row }) => (
-        <div className="flex gap-1 flex-wrap">
-          {row.original.is_featured && (
-            <Badge variant="secondary" className="text-xs px-1.5 py-0 bg-yellow-100 text-yellow-800">
-              <Star className="w-3 h-3 sm:mr-1" />
-              <span className="hidden sm:inline">Featured</span>
-            </Badge>
-          )}
-          {row.original.is_spicy && (
-            <Badge variant="destructive" className="text-xs px-1.5 py-0">
-              <Flame className="w-3 h-3 sm:mr-1" />
-              <span className="hidden sm:inline">Spicy</span>
-            </Badge>
-          )}
-          {row.original.is_vegetarian && (
-            <Badge variant="secondary" className="text-xs px-1.5 py-0 bg-green-100 text-green-800">
-              <Leaf className="w-3 h-3 sm:mr-1" />
-              <span className="hidden sm:inline">Veg</span>
-            </Badge>
-          )}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "created_at",
-      header: ({ column }) => (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="p-0 h-auto font-normal hidden lg:flex"
-        >
-          Created
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-      cell: ({ row }) => (
-        <div className="text-sm hidden lg:block">
-          {new Date(row.original.created_at).toLocaleDateString("en-US", {
-            month: "short",
-            day: "2-digit",
-            year: "numeric",
-          })}
-        </div>
-      ),
-    },
-    {
-      id: "actions",
-      enableHiding: false,
-      cell: ({ row }) => {
-        const product = row.original
-        return (
-          <div className="flex items-center gap-1">
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSelectedProduct(product)}
-                  className="h-8 w-8 p-0 sm:h-auto sm:w-auto sm:px-2"
-                >
-                  <Eye className="h-4 w-4" />
-                  <span className="ml-1 sr-only sm:not-sr-only hidden sm:inline">View</span>
-                </Button>
-              </SheetTrigger>
-              <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
-                {selectedProduct && (
-                  <>
-                    <SheetHeader>
-                      <SheetTitle>Product Details</SheetTitle>
-                      <SheetDescription>Complete information for this product</SheetDescription>
-                    </SheetHeader>
-                    <div className="mt-6 space-y-6">
-                      <div className="flex justify-center mb-6">
-                        <div className="w-32 h-32 rounded-lg overflow-hidden border-2 border-gray-200">
-                          <Image
-                            src={getImageUrl(selectedProduct.image) || "/placeholder.svg"}
-                            alt={selectedProduct.name}
-                            width={128}
-                            height={128}
-                            className="object-cover w-full h-full"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-4">
-                          <div>
-                            <Label className="text-sm font-medium text-gray-500">Product Name</Label>
-                            <p className="text-lg font-semibold">{selectedProduct.name}</p>
-                          </div>
-                          <div>
-                            <Label className="text-sm font-medium text-gray-500">Category</Label>
-                            <Badge variant="outline" className="text-sm">
-                              {selectedProduct.category}
-                            </Badge>
-                          </div>
-                          <div>
-                            <Label className="text-sm font-medium text-gray-500">Price</Label>
-                            <p className="text-xl font-bold text-green-600">₱{formatPrice(selectedProduct.price)}</p>
-                          </div>
-                        </div>
-                        <div className="space-y-4">
-                          <div>
-                            <Label className="text-sm font-medium text-gray-500">Properties</Label>
-                            <div className="flex gap-2 mt-1 flex-wrap">
-                              {selectedProduct.is_featured && (
-                                <Badge variant="secondary" className="text-xs bg-yellow-100 text-yellow-800">
-                                  <Star className="w-3 h-3 mr-1" />
-                                  Featured
-                                </Badge>
-                              )}
-                              {selectedProduct.is_spicy && (
-                                <Badge variant="destructive" className="text-xs">
-                                  <Flame className="w-3 h-3 mr-1" />
-                                  Spicy
-                                </Badge>
-                              )}
-                              {selectedProduct.is_vegetarian && (
-                                <Badge variant="secondary" className="text-xs bg-green-100 text-green-800">
-                                  <Leaf className="w-3 h-3 mr-1" />
-                                  Vegetarian
-                                </Badge>
-                              )}
-                              {!selectedProduct.is_featured && !selectedProduct.is_spicy && !selectedProduct.is_vegetarian && (
-                                <span className="text-sm text-gray-500">None</span>
-                              )}
-                            </div>
-                          </div>
-                          <div>
-                            <Label className="text-sm font-medium text-gray-500">Created On</Label>
-                            <p className="text-sm">
-                              {new Date(selectedProduct.created_at).toLocaleDateString("en-US", {
-                                month: "long",
-                                day: "2-digit",
-                                year: "numeric",
-                              })}
-                            </p>
-                          </div>
-                          <div>
-                            <Label className="text-sm font-medium text-gray-500">Last Updated</Label>
-                            <p className="text-sm">
-                              {new Date(selectedProduct.updated_at).toLocaleDateString("en-US", {
-                                month: "long",
-                                day: "2-digit",
-                                year: "numeric",
-                              })}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div>
-                        <Label className="text-sm font-medium text-gray-500">Description</Label>
-                        <p className="text-sm mt-1 p-3 bg-gray-50 rounded-md whitespace-pre-wrap">
-                          {selectedProduct.description}
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </SheetContent>
-            </Sheet>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => router.push(`/admin/product/${product.id}`)}>
-                  <Edit className="mr-2 h-4 w-4" /> Edit Product
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                      <Trash2 className="text-red-600 focus:text-red-600 mr-2 h-4 w-4" />
-                      Delete Product
-                    </DropdownMenuItem>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This action cannot be undone. This will permanently delete the product "{product.name}" and
-                        remove it from the system.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={() => handleDelete(product.id)}
-                        disabled={deletingId === product.id}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                      >
-                        {deletingId === product.id ? (
-                          <>
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            Deleting...
-                          </>
-                        ) : (
-                          "Delete Product"
-                        )}
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )
-      },
-    },
-  ]
-
-  const table = useReactTable({
-    data: products,
-    columns: columns,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    state: {
-      columnFilters,
-      globalFilter,
-      rowSelection,
-    },
-    onColumnFiltersChange: setColumnFilters,
-    onGlobalFilterChange: setGlobalFilter,
-    onRowSelectionChange: setRowSelection,
-  })
-
-  // Calculate pagination
-  const filteredRows = table.getFilteredRowModel().rows
-  const totalItems = filteredRows.length
-  const totalPages = itemsPerPage === -1 ? 1 : Math.ceil(totalItems / itemsPerPage)
-  const startIndex = itemsPerPage === -1 ? 0 : (currentPage - 1) * itemsPerPage
-  const endIndex = itemsPerPage === -1 ? totalItems : startIndex + itemsPerPage
-  const paginatedRows = itemsPerPage === -1 ? filteredRows : filteredRows.slice(startIndex, endIndex)
-
-  // Reset to page 1 when items per page changes or filter changes
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [itemsPerPage, globalFilter])
-
-  const handleItemsPerPageChange = (value: string) => {
-    setItemsPerPage(value === "all" ? -1 : parseInt(value))
-  }
-
-  if (loading) {
+  if (loadError) {
     return (
-      <SidebarProvider defaultOpen={!isMobile}>
-        <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 to-red-50">
-          <AppSidebar />
-          <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-            <div className="flex items-center justify-center min-h-screen w-full">
-              <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm px-6 py-4 rounded-xl shadow-lg">
-                <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
-                <span className="text-gray-700 font-medium">Loading products...</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </SidebarProvider>
+      <div className="mx-auto w-full max-w-3xl">
+        <ErrorState title="Couldn’t load products" description={loadError} onRetry={fetchProducts} />
+      </div>
     )
   }
 
+  const previewSrc = imagePreview ?? (editing?.image ? getImageUrl(editing.image) : null)
+
   return (
-    <SidebarProvider defaultOpen={!isMobile}>
-      <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 to-red-50">
-        <AppSidebar />
-        <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-          {isMobile && (
-            <div className="sticky top-0 z-50 flex h-12 items-center gap-2 border-b bg-white/90 backdrop-blur-sm px-4 md:hidden shadow-sm">
-              <SidebarTrigger className="-ml-1" />
-              <span className="text-sm font-semibold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
-                Products
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      {/* KPIs */}
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#c7ad78]/30 xl:grid-cols-4">
+        <Kpi dark label="Total dishes" value={kpis.total.toLocaleString()} note="On your menu" />
+        <Kpi label="Categories" value={kpis.categories.toLocaleString()} note="With at least one dish" />
+        <Kpi label="Swagat Favorites" value={kpis.favorites.toLocaleString()} note="Highlighted on the menu" />
+        <Kpi label="Average price" value={peso(kpis.avg)} note="Across all dishes" />
+      </div>
+
+      {/* TOOLBAR */}
+      <section className="space-y-3 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] p-4">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9b8068]" />
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, category or description"
+              aria-label="Search products"
+              className={cn("pl-9", inputCls)}
+            />
+          </div>
+          <Button onClick={openCreate} className={primaryBtn}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add product
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
+          <AppSelect
+            label="Filter by category"
+            value={category}
+            onValueChange={setCategory}
+            options={[{ value: "all", label: "All categories" }, ...categoryOptions.map((c) => ({ value: c, label: c }))]}
+            className="sm:w-44"
+          />
+          <AppSelect
+            label="Filter by property"
+            value={property}
+            onValueChange={(v) => setProperty(v as PropertyFilter)}
+            options={propertyOptions}
+            className="sm:w-40"
+          />
+
+          {/* the table sorts from its headers; cards need this control */}
+          <div className="col-span-2 sm:col-span-1 lg:hidden">
+            <AppSelect
+              label="Sort products"
+              value={`${sort.key}:${sort.dir}`}
+              onValueChange={(v) => {
+                const [key, dir] = v.split(":")
+                setSort({ key: key as SortKey, dir: dir as SortDir })
+              }}
+              options={sortOptions}
+              className="sm:w-48"
+            />
+          </div>
+
+          {activeFilters > 0 && (
+            <Button variant="ghost" onClick={clearFilters} className="col-span-2 justify-self-start text-[#9b552d] hover:bg-[#c7ad78]/15 sm:col-span-1">
+              <X className="mr-1.5 h-4 w-4" />
+              Clear filters
+            </Button>
+          )}
+        </div>
+      </section>
+
+      {/* RESULTS */}
+      {filtered.length === 0 ? (
+        <section className="flex flex-col items-center rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] px-6 py-14 text-center">
+          <p className="font-serif text-lg font-semibold text-[#370a06]">
+            {products.length === 0 ? "No products yet" : "No products match your filters"}
+          </p>
+          <p className="mt-1 text-sm text-[#7a6350]">
+            {products.length === 0 ? "Add your first dish to start building the menu." : "Try a different search or clear the filters."}
+          </p>
+          <Button
+            onClick={products.length === 0 ? openCreate : clearFilters}
+            variant={products.length === 0 ? "default" : "outline"}
+            className={cn("mt-4", products.length === 0 ? primaryBtn : outlineBtn)}
+          >
+            {products.length === 0 ? "Add product" : "Clear filters"}
+          </Button>
+        </section>
+      ) : (
+        <>
+          {/* Mobile & tablet: cards */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
+            {pageRows.map((p) => (
+              <ProductCard key={p.id} product={p} onView={setViewing} onEdit={openEdit} onDelete={setToDelete} />
+            ))}
+          </div>
+
+          {/* Laptop & desktop: table */}
+          <div className="hidden overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] lg:block">
+            <table className="w-full text-sm">
+              <thead className="border-b border-[#c7ad78]/30 bg-[#f7f2e8]">
+                <tr>
+                  <SortHeader label="Dish" sortKey="name" sort={sort} onSort={toggleSort} />
+                  <SortHeader label="Category" sortKey="category" sort={sort} onSort={toggleSort} />
+                  <SortHeader label="Price" sortKey="price" sort={sort} onSort={toggleSort} />
+                  <th scope="col" className="px-4 py-3 text-left font-medium text-[#370a06]">
+                    Properties
+                  </th>
+                  <SortHeader label="Added" sortKey="created_at" sort={sort} onSort={toggleSort} className="hidden xl:table-cell" />
+                  <th scope="col" className="w-24 px-4 py-3">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#c7ad78]/25">
+                {pageRows.map((p) => (
+                  <tr
+                    key={p.id}
+                    onClick={() => setViewing(p)}
+                    className="cursor-pointer transition-colors hover:bg-[#f7f2e8]/70"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Thumb product={p} size={48} />
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setViewing(p)}
+                            className="block max-w-[16rem] truncate text-left font-semibold text-[#370a06] hover:text-[#9b552d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9b552d]"
+                          >
+                            {p.name}
+                          </button>
+                          {p.spice_level && p.is_spicy && <p className="text-xs text-[#7a6350]">{p.spice_level}</p>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant="outline" className="border-[#c7ad78]/60 font-normal text-[#7a6350]">
+                        {p.category}
+                      </Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <PriceText p={p} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <PropertyBadges p={p} />
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-[#7a6350] xl:table-cell">{formatDate(p.created_at)}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end">
+                        <RowActions product={p} onView={setViewing} onEdit={openEdit} onDelete={setToDelete} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* PAGINATION */}
+          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm text-[#7a6350]">
+              <span>
+                Showing {startIndex + 1}–{Math.min(startIndex + size, filtered.length)} of {filtered.length}
+                {activeFilters > 0 && products.length !== filtered.length ? ` (filtered from ${products.length})` : ""}
+              </span>
+              <span className="flex items-center gap-2">
+                <label htmlFor="page-size">Per page</label>
+                <AppSelect id="page-size" value={pageSize} onValueChange={setPageSize} options={pageSizeOptions} className="h-8 w-[76px]" />
               </span>
             </div>
-          )}
-          <main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6">
-            <div className="max-w-full space-y-4 sm:space-y-6">
-              <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-                <div className="bg-white/70 backdrop-blur-sm rounded-xl p-6 shadow-lg border border-orange-100">
-                  <h1 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
-                    Products Management
-                  </h1>
-                  <p className="text-sm sm:text-base text-gray-600 mt-1">
-                    Manage your restaurant menu items with style
-                  </p>
+
+            {totalPages > 1 && (
+              <nav aria-label="Pagination" className="flex items-center gap-1.5">
+                <Button variant="outline" size="icon" className={cn("h-8 w-8", outlineBtn)} onClick={() => setPage(1)} disabled={currentPage === 1} aria-label="First page">
+                  <ChevronsLeft className="h-4 w-4" />
+                </Button>
+                <Button variant="outline" size="icon" className={cn("h-8 w-8", outlineBtn)} onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1} aria-label="Previous page">
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <span className="min-w-24 px-2 text-center text-sm tabular-nums text-[#370a06]">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <Button variant="outline" size="icon" className={cn("h-8 w-8", outlineBtn)} onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages} aria-label="Next page">
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+                <Button variant="outline" size="icon" className={cn("h-8 w-8", outlineBtn)} onClick={() => setPage(totalPages)} disabled={currentPage === totalPages} aria-label="Last page">
+                  <ChevronsRight className="h-4 w-4" />
+                </Button>
+              </nav>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* PRODUCT DETAILS DIALOG */}
+      <DialogPrimitive.Root
+        open={!!viewing}
+        onOpenChange={(open) => !open && setViewing(null)}
+      >
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#1a0806]/70 backdrop-blur-sm" />
+
+          <DialogPrimitive.Content
+            className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-[#c7ad78]/40 bg-[#fffdf8] text-[#370a06] shadow-2xl outline-none"
+          >
+            {viewing && (
+              <>
+                {/* HEADER */}
+                <header className="shrink-0 border-b border-[#c7ad78]/30 px-6 py-4 pr-14">
+                  <DialogPrimitive.Title className="font-serif text-xl font-semibold text-[#370a06]">
+                    {viewing.name}
+                  </DialogPrimitive.Title>
+
+                  <DialogPrimitive.Description className="mt-1 text-sm text-[#7a6350]">
+                    {viewing.category}
+                  </DialogPrimitive.Description>
+                </header>
+
+                {/* CLOSE BUTTON */}
+                <DialogPrimitive.Close
+                  aria-label="Close"
+                  className="absolute right-4 top-4 rounded-md p-1.5 text-[#7a6350] transition-colors hover:bg-[#c7ad78]/20 hover:text-[#370a06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9b552d]"
+                >
+                  <X className="h-4 w-4" />
+                </DialogPrimitive.Close>
+
+                {/* CONTENT */}
+                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
+                  {/* PRODUCT IMAGE */}
+                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#f7f2e8]">
+                    <Image
+                      src={getImageUrl(viewing.image)}
+                      alt={viewing.name}
+                      fill
+                      sizes="(max-width: 640px) 100vw, 640px"
+                      className="object-cover"
+                    />
+                  </div>
+
+                  {/* PRICE AND PROPERTIES */}
+                  <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+                    <div>
+                      <dt className="text-xs font-medium text-[#7a6350]">
+                        Price
+                      </dt>
+                      <dd className="mt-1">
+                        <PriceText p={viewing} className="text-base" />
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt className="text-xs font-medium text-[#7a6350]">
+                        Properties
+                      </dt>
+                      <dd className="mt-1">
+                        <PropertyBadges p={viewing} />
+                      </dd>
+                    </div>
+
+                    {viewing.spice_level && (
+                      <div>
+                        <dt className="text-xs font-medium text-[#7a6350]">
+                          Spice level
+                        </dt>
+                        <dd className="mt-1 text-[#370a06]">
+                          {viewing.spice_level}
+                        </dd>
+                      </div>
+                    )}
+
+                    {viewing.vegan_option && (
+                      <div>
+                        <dt className="text-xs font-medium text-[#7a6350]">
+                          Vegan
+                        </dt>
+                        <dd className="mt-1 text-[#370a06]">
+                          Option available
+                        </dd>
+                      </div>
+                    )}
+
+                    <div>
+                      <dt className="text-xs font-medium text-[#7a6350]">
+                        Added
+                      </dt>
+                      <dd className="mt-1 text-[#370a06]">
+                        {formatDate(viewing.created_at, true)}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt className="text-xs font-medium text-[#7a6350]">
+                        Last updated
+                      </dt>
+                      <dd className="mt-1 text-[#370a06]">
+                        {formatDate(viewing.updated_at, true)}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {/* DESCRIPTION */}
+                  <div>
+                    <h4 className="text-xs font-medium text-[#7a6350]">
+                      Description
+                    </h4>
+                    <p className="mt-2 whitespace-pre-wrap rounded-lg bg-[#f7f2e8] p-4 text-sm leading-relaxed text-[#370a06]">
+                      {viewing.full_description || viewing.description}
+                    </p>
+                  </div>
+
+                  {/* ALLERGENS */}
+                  {viewing.allergens && (
+                    <div>
+                      <h4 className="text-xs font-medium text-[#7a6350]">
+                        Allergens
+                      </h4>
+                      <p className="mt-2 text-sm text-[#370a06]">
+                        {viewing.allergens}
+                      </p>
+                    </div>
+                  )}
                 </div>
+
+                {/* FOOTER ACTIONS */}
+                <footer className="flex shrink-0 gap-2 border-t border-[#c7ad78]/30 bg-[#fffdf8] px-6 py-4">
+                  <Button
+                    className={cn("flex-1", primaryBtn)}
+                    onClick={() => void openEdit(viewing)}
+                  >
+                    <Edit className="mr-2 h-4 w-4" />
+                    Edit product
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    className="border-red-300 text-red-700 hover:bg-red-50"
+                    onClick={() => {
+                      setToDelete(viewing)
+                      setViewing(null)
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <span className="sr-only">Delete product</span>
+                  </Button>
+                </footer>
+              </>
+            )}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+
+      {/* DELETE CONFIRMATION */}
+      <AlertDialog open={!!toDelete} onOpenChange={(open) => !open && !deleting && setToDelete(null)}>
+        <AlertDialogContent className="border-[#c7ad78]/40 bg-[#fffdf8] text-[#370a06]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toDelete && `“${toDelete.name}” will be permanently removed from the menu. This can’t be undone.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting} className={outlineBtn}>
+              Keep product
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault()
+                void confirmDelete()
+              }}
+              className="bg-red-700 text-white hover:bg-red-800"
+            >
+              {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {deleting ? "Deleting…" : "Delete product"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ADD / EDIT (one modal) */}
+      <FormModal
+        open={isFormOpen}
+        onOpenChange={(open) => !open && closeForm()}
+        title={editing ? "Edit product" : "Add product"}
+        description={
+          editing
+            ? `Product #${editing.id} · Added ${formatDate(editing.created_at)} · Updated ${formatDate(editing.updated_at)}`
+            : "Fill in the details for the new menu item."
+        }
+      >
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
+          <div className="relative min-h-0 flex-1 space-y-6 overflow-y-auto bg-[#fffdf8] px-6 py-5">
+            {loadingEdit && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#fffdf8]/80" role="status" aria-label="Loading product details">
+                <Loader2 className="h-6 w-6 animate-spin text-[#370a06]" />
+              </div>
+            )}
+
+            <fieldset disabled={busy} className="min-w-0 space-y-4">
+              <FormField label="Name" htmlFor="name" error={formErrors.name}>
+                <Input id="name" name="name" value={form.name} onChange={handleFormChange} placeholder="e.g., Mutton dun Biryani" aria-invalid={!!formErrors.name} className={inputCls} />
+              </FormField>
+
+              <FormField label="Full description" htmlFor="full_description">
+                <Textarea id="full_description" name="full_description" rows={3} value={form.full_description} onChange={handleFormChange} placeholder="Ingredients, preparation and serving details" className={cn("resize-none", inputCls)} />
+              </FormField>
+
+              <FormField
+                label="Short description"
+                htmlFor="description"
+                error={formErrors.description}
+                hint="Auto-filled from the full description; edit to customize."
+              >
+                <Textarea id="description" name="description" rows={2} value={form.description} onChange={handleFormChange} placeholder="Shown in menu listings" aria-invalid={!!formErrors.description} className={cn("resize-none", inputCls)} />
+              </FormField>
+
+              <FormField label="Allergens" htmlFor="allergens">
+                <Input id="allergens" name="allergens" value={form.allergens} onChange={handleFormChange} placeholder="e.g., dairy, wheat" className={inputCls} />
+              </FormField>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Price (₱)" htmlFor="price" error={formErrors.price}>
+                  <Input id="price" name="price" type="number" step="0.01" min="0" value={form.price} onChange={handleFormChange} placeholder="0.00" aria-invalid={!!formErrors.price} className={inputCls} />
+                </FormField>
+                <FormField label="Discounted price (₱)" htmlFor="discounted_price">
+                  <Input id="discounted_price" name="discounted_price" type="number" step="0.01" min="0" value={form.discounted_price} onChange={handleFormChange} placeholder="Optional" className={inputCls} />
+                </FormField>
+                <FormField label="Category" error={formErrors.category}>
+                  <AppSelect
+                    value={form.category}
+                    onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}
+                    options={categoryOptions.map((c) => ({ value: c, label: c }))}
+                    placeholder="Select category"
+                    invalid={!!formErrors.category}
+                    label="Category"
+                  />
+                </FormField>
+                <FormField label="Spice level">
+                  <AppSelect
+                    value={form.spice_level}
+                    onValueChange={(v) => setForm((f) => ({ ...f, spice_level: v as FormState["spice_level"] }))}
+                    options={spiceOptions}
+                    label="Spice level"
+                  />
+                </FormField>
               </div>
 
-              <Card className="bg-white/70 backdrop-blur-sm shadow-xl border-orange-100">
-                <CardHeader className="pb-3 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-t-lg">
-                  <div className="flex flex-col gap-4">
-                    <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-                      <div className="relative flex-1 max-w-sm">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/70" />
-                        <Input
-                          placeholder="Search products..."
-                          value={globalFilter || ""}
-                          onChange={(event) => setGlobalFilter(event.target.value)}
-                          className="pl-9 pr-3 py-2 w-full bg-white/20 border-white/30 text-white placeholder:text-white/70 focus:bg-white/30 focus:border-white/50 transition-all duration-200"
-                        />
-                      </div>
-
-                      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
-                        <DialogTrigger asChild>
-                          <Button
-                            size="sm"
-                            className="shrink-0 bg-white text-orange-600 hover:bg-orange-50 hover:text-orange-700 font-semibold shadow-lg hover:shadow-xl transition-all duration-200"
-                          >
-                            <Plus className="mr-2 h-4 w-4" />
-                            <span className="hidden sm:inline">Add Product</span>
-                            <span className="sm:hidden">Add</span>
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto mx-4 bg-gradient-to-br from-orange-50 to-red-50">
-                          <DialogHeader className="bg-gradient-to-r from-orange-500 to-red-500 text-white p-6 -m-6 mb-4 rounded-t-lg">
-                            <DialogTitle className="text-xl font-bold">Add New Product</DialogTitle>
-                            <DialogDescription className="text-orange-100">
-                              Fill in the details for your new menu item.
-                            </DialogDescription>
-                          </DialogHeader>
-                          <form onSubmit={handleCreateSubmit} className="space-y-6 py-4">
-                            <div className="grid grid-cols-1 gap-4">
-                              <div>
-                                <Label htmlFor="name" className="text-gray-700 font-medium">
-                                  Product Name
-                                </Label>
-                                <Input
-                                  id="name"
-                                  name="name"
-                                  value={newFormData.name}
-                                  onChange={handleNewFormChange}
-                                  required
-                                  disabled={isCreating}
-                                  placeholder="e.g., Kimchi Fried Rice"
-                                  className="mt-1 border-orange-200 focus:border-orange-400 focus:ring-orange-400"
-                                />
-                              </div>
-
-                              <div>
-                                <Label htmlFor="description" className="text-gray-700 font-medium">
-                                  Description
-                                </Label>
-                                <Textarea
-                                  id="description"
-                                  name="description"
-                                  value={newFormData.description}
-                                  onChange={handleNewFormChange}
-                                  required
-                                  rows={3}
-                                  disabled={isCreating}
-                                  placeholder="Describe the dish, ingredients, and preparation..."
-                                  className="mt-1 resize-none border-orange-200 focus:border-orange-400 focus:ring-orange-400"
-                                />
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                  <Label htmlFor="price" className="text-gray-700 font-medium">
-                                    Price (₱)
-                                  </Label>
-                                  <Input
-                                    id="price"
-                                    name="price"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    value={newFormData.price}
-                                    onChange={handleNewFormChange}
-                                    required
-                                    disabled={isCreating}
-                                    placeholder="0.00"
-                                    className="mt-1 border-orange-200 focus:border-orange-400 focus:ring-orange-400"
-                                  />
-                                </div>
-
-                                <div>
-                                  <Label htmlFor="category" className="text-gray-700 font-medium">
-                                    Category
-                                  </Label>
-                                  <Select
-                                    value={newFormData.category}
-                                    onValueChange={handleCategoryChange}
-                                    disabled={isCreating}
-                                  >
-                                    <SelectTrigger className="mt-1 border-orange-200 focus:border-orange-400 focus:ring-orange-400">
-                                      <SelectValue placeholder="Select category" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {categories.map((category) => (
-                                        <SelectItem key={category} value={category}>
-                                          {category}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                </div>
-                              </div>
-
-                              <div>
-                                <Label htmlFor="image" className="text-gray-700 font-medium">
-                                  Product Image
-                                </Label>
-                                <div className="flex items-center gap-4 mt-1">
-                                  <Input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={handleImageSelect}
-                                    disabled={isCreating}
-                                    className="flex-1 border-orange-200 focus:border-orange-400 focus:ring-orange-400"
-                                  />
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => fileInputRef.current?.click()}
-                                    disabled={isCreating}
-                                    size="sm"
-                                    className="border-orange-300 text-orange-600 hover:bg-orange-50"
-                                  >
-                                    <Upload className="w-4 h-4 mr-2" />
-                                    Browse
-                                  </Button>
-                                </div>
-                                {imagePreview && (
-                                  <div className="mt-3">
-                                    <div className="w-20 h-20 rounded-lg overflow-hidden border-2 border-orange-200 shadow-md">
-                                      <Image
-                                        src={imagePreview || "/placeholder.svg"}
-                                        alt="Preview"
-                                        width={80}
-                                        height={80}
-                                        className="object-cover w-full h-full"
-                                      />
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                <div className="flex items-center space-x-2 p-3 border-2 border-orange-200 rounded-lg bg-white/50 hover:bg-white/70 transition-colors">
-                                  <Switch
-                                    id="is_featured"
-                                    checked={newFormData.is_featured}
-                                    onCheckedChange={(checked) => handleSwitchChange("is_featured", checked)}
-                                    disabled={isCreating}
-                                  />
-                                  <Label
-                                    htmlFor="is_featured"
-                                    className="flex items-center gap-2 cursor-pointer text-gray-700 font-medium"
-                                  >
-                                    <Star className="w-4 h-4 text-yellow-500" />
-                                    Featured
-                                  </Label>
-                                </div>
-
-                                <div className="flex items-center space-x-2 p-3 border-2 border-orange-200 rounded-lg bg-white/50 hover:bg-white/70 transition-colors">
-                                  <Switch
-                                    id="is_spicy"
-                                    checked={newFormData.is_spicy}
-                                    onCheckedChange={(checked) => handleSwitchChange("is_spicy", checked)}
-                                    disabled={isCreating}
-                                  />
-                                  <Label
-                                    htmlFor="is_spicy"
-                                    className="flex items-center gap-2 cursor-pointer text-gray-700 font-medium"
-                                  >
-                                    <Flame className="w-4 h-4 text-red-500" />
-                                    Spicy
-                                  </Label>
-                                </div>
-
-                                <div className="flex items-center space-x-2 p-3 border-2 border-orange-200 rounded-lg bg-white/50 hover:bg-white/70 transition-colors">
-                                  <Switch
-                                    id="is_vegetarian"
-                                    checked={newFormData.is_vegetarian}
-                                    onCheckedChange={(checked) => handleSwitchChange("is_vegetarian", checked)}
-                                    disabled={isCreating}
-                                  />
-                                  <Label
-                                    htmlFor="is_vegetarian"
-                                    className="flex items-center gap-2 cursor-pointer text-gray-700 font-medium"
-                                  >
-                                    <Leaf className="w-4 h-4 text-green-500" />
-                                    Vegetarian
-                                  </Label>
-                                </div>
-                              </div>
-                            </div>
-
-                            <DialogFooter className="gap-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => {
-                                  setIsCreateModalOpen(false)
-                                  resetForm()
-                                }}
-                                disabled={isCreating}
-                                className="flex-1 sm:flex-none border-orange-300 text-orange-600 hover:bg-orange-50"
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                type="submit"
-                                disabled={isCreating}
-                                className="flex-1 sm:flex-none bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-semibold shadow-lg"
-                              >
-                                {isCreating ? (
-                                  <>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    Creating...
-                                  </>
-                                ) : (
-                                  "Create Product"
-                                )}
-                              </Button>
-                            </DialogFooter>
-                          </form>
-                        </DialogContent>
-                      </Dialog>
-                    </div>
+              <FormField label="Dish image" htmlFor="image">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Input id="image" ref={fileInputRef} type="file" accept="image/*" onChange={handleImageSelect} className={cn("min-w-0 flex-1", inputCls)} />
+                  <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} className={outlineBtn}>
+                    <Upload className="mr-2 h-4 w-4" /> {selectedImage || editing?.image ? "Replace" : "Browse"}
+                  </Button>
+                </div>
+                {previewSrc && (
+                  <div className="relative mt-2 h-24 w-24 overflow-hidden rounded-lg border border-[#c7ad78]/40 bg-[#f7f2e8]">
+                    <Image src={previewSrc} alt="Dish image preview" fill sizes="96px" unoptimized={!!imagePreview} className="object-cover" />
                   </div>
-                </CardHeader>
-                <CardContent className="bg-white">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-                    <div className="text-sm text-gray-600 font-medium">
-                      Showing {startIndex + 1} to {Math.min(endIndex, totalItems)} of {totalItems} products
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Label htmlFor="items-per-page" className="text-sm text-gray-600 whitespace-nowrap">
-                        Items per page:
-                      </Label>
-                      <Select value={itemsPerPage === -1 ? "all" : itemsPerPage.toString()} onValueChange={handleItemsPerPageChange}>
-                        <SelectTrigger id="items-per-page" className="w-[100px] border-orange-200 focus:border-orange-400 focus:ring-orange-400">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="10">10</SelectItem>
-                          <SelectItem value="25">25</SelectItem>
-                          <SelectItem value="50">50</SelectItem>
-                          <SelectItem value="100">100</SelectItem>
-                          <SelectItem value="all">All</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  <div className="w-full">
-                    <div className="rounded-lg border border-orange-200 overflow-hidden shadow-lg">
-                      <div className="overflow-x-auto">
-                        <table className="w-full min-w-[600px]">
-                          <thead className="bg-gradient-to-r from-orange-100 to-red-100">
-                            <tr className="border-b border-orange-200">
-                              {table.getHeaderGroups().map((headerGroup) =>
-                                headerGroup.headers.map((header) => (
-                                  <th
-                                    key={header.id}
-                                    className="text-left p-3 sm:p-4 text-sm font-semibold text-gray-700 tracking-wide"
-                                  >
-                                    {header.isPlaceholder ? null : (
-                                      <div className="flex items-center gap-2">
-                                        {typeof header.column.columnDef.header === "function"
-                                          ? header.column.columnDef.header(header.getContext())
-                                          : header.column.columnDef.header}
-                                      </div>
-                                    )}
-                                  </th>
-                                )),
-                              )}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {paginatedRows.map((row, index) => (
-                              <tr
-                                key={row.id}
-                                className={`border-b border-orange-100 hover:bg-gradient-to-r hover:from-orange-50 hover:to-red-50 transition-all duration-200 ${index % 2 === 0 ? "bg-white" : "bg-orange-25"}`}
-                              >
-                                {row.getVisibleCells().map((cell) => (
-                                  <td key={cell.id} className="p-3 sm:p-4 text-sm">
-                                    {typeof cell.column.columnDef.cell === "function"
-                                      ? cell.column.columnDef.cell(cell.getContext())
-                                      : (cell.getValue() as React.ReactNode)}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                    {table.getRowModel().rows.length === 0 && (
-                      <div className="text-center py-12 text-gray-500 bg-white rounded-lg border border-orange-200 mt-4">
-                        <div className="bg-gradient-to-r from-orange-100 to-red-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                          <Search className="w-8 h-8 text-orange-500" />
-                        </div>
-                        <p className="text-lg font-medium text-gray-700">No products found</p>
-                        {globalFilter && <p className="text-sm mt-1 text-gray-500">Try adjusting your search terms</p>}
-                      </div>
-                    )}
-                    
-                    {/* Pagination Controls */}
-                    {totalPages > 1 && (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4 pt-4 border-t border-orange-200">
-                        <div className="text-sm text-gray-600">
-                          Page {currentPage} of {totalPages}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCurrentPage(1)}
-                            disabled={currentPage === 1}
-                            className="border-orange-300 text-orange-600 hover:bg-orange-50 disabled:opacity-50"
-                          >
-                            First
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                            disabled={currentPage === 1}
-                            className="border-orange-300 text-orange-600 hover:bg-orange-50 disabled:opacity-50"
-                          >
-                            Previous
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                            disabled={currentPage === totalPages}
-                            className="border-orange-300 text-orange-600 hover:bg-orange-50 disabled:opacity-50"
-                          >
-                            Next
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCurrentPage(totalPages)}
-                            disabled={currentPage === totalPages}
-                            className="border-orange-300 text-orange-600 hover:bg-orange-50 disabled:opacity-50"
-                          >
-                            Last
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </main>
-        </div>
-      </div>
-    </SidebarProvider>
+                )}
+              </FormField>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                {toggles.map((t) => (
+                  <label key={t.name} htmlFor={t.name} className="flex cursor-pointer items-center gap-3 rounded-lg border border-[#c7ad78]/40 bg-[#fffdf8] px-3 py-2.5 text-sm text-[#370a06]">
+                    <Switch id={t.name} checked={form[t.name]} onCheckedChange={(checked) => setForm((f) => ({ ...f, [t.name]: checked }))} />
+                    {t.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset disabled={busy} className="min-w-0 space-y-4 rounded-lg border border-[#c7ad78]/40 bg-[#f7f2e8] p-4">
+              <legend className="px-1 uppercase text-base font-bold text-[#370a06]">Search and sharing</legend>
+              <FormField label="URL slug" htmlFor="slug">
+                <Input id="slug" value={form.slug} onChange={(e) => handleSlugChange(e.target.value)} placeholder="Generated from the dish name" className={inputCls} />
+              </FormField>
+              <FormField label="Meta title" htmlFor="meta_title" hint="Auto-filled from the dish name; edit to customize.">
+                <Input id="meta_title" name="meta_title" value={form.meta_title} onChange={handleFormChange} className={inputCls} />
+              </FormField>
+              <FormField label="Meta description" htmlFor="meta_description" hint="Auto-filled from the full description; edit to customize.">
+                <Textarea id="meta_description" name="meta_description" rows={2} value={form.meta_description} onChange={handleFormChange} className={cn("resize-none", inputCls)} />
+              </FormField>
+              <FormField label="Canonical URL" htmlFor="canonical_url">
+                <Input id="canonical_url" name="canonical_url" type="url" value={form.canonical_url} onChange={handleFormChange} placeholder="Generated from the slug" className={inputCls} />
+              </FormField>
+              <FormField label="Open Graph image URL" htmlFor="og_image">
+                <Input id="og_image" name="og_image" type="url" value={form.og_image} onChange={handleFormChange} placeholder="https://…" className={inputCls} />
+              </FormField>
+            </fieldset>
+          </div>
+
+          <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-[#c7ad78]/30 bg-[#fffdf8] px-6 py-4 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" disabled={isSaving} onClick={closeForm} className={outlineBtn}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy} className={primaryBtn}>
+              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isSaving ? (editing ? "Saving…" : "Creating…") : editing ? "Save changes" : "Create product"}
+            </Button>
+          </footer>
+        </form>
+      </FormModal>
+    </div>
   )
 }

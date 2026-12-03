@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { CartItem, MenuItem } from "@/types"
+import { MIN_DISH_QUANTITY } from "@/lib/order-quantity"
 
 interface CartStore {
   items: CartItem[]
@@ -42,8 +43,7 @@ export const useCartStore = create<CartStore>()(
         const items = get().items
         const existingItem = items.find((cartItem) => cartItem.id === item.id)
 
-        const normalizedImage =
-          typeof item.image === "string" ? item.image : (item.image as any)?.src || "/placeholder.svg"
+        const normalizedImage = typeof item.image === "string" ? item.image : "/placeholder.svg"
 
         if (existingItem) {
           set({
@@ -53,7 +53,7 @@ export const useCartStore = create<CartStore>()(
           })
         } else {
           set({
-            items: [...items, { ...item, image: normalizedImage, quantity: 1 }],
+            items: [...items, { ...item, image: normalizedImage, quantity: MIN_DISH_QUANTITY }],
           })
         }
       },
@@ -67,6 +67,10 @@ export const useCartStore = create<CartStore>()(
       updateQuantity: (itemId: string | number, quantity: number) => {
         if (quantity <= 0) {
           get().removeItem(itemId)
+          return
+        }
+        const currentQuantity = get().items.find((item) => item.id === itemId)?.quantity
+        if (quantity < MIN_DISH_QUANTITY && currentQuantity !== undefined && quantity < currentQuantity) {
           return
         }
 

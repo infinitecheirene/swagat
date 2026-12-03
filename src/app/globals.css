@@ -1,123 +1,227 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+:root {
+  --background: #120302;
+  --foreground: #efeee6;
+  --primary: #ff9900;
+  --accent: #c7ad78;
+  --border: #292920;
+}
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-karla);
+  --font-display: var(--font-lora);
 }
 
-/* Updated color scheme for BON GA Restaurant - forest green, cream, warm accents */
-:root {
-  --radius: 0.625rem;
-  --background: oklch(0.98 0.01 85);
-  --foreground: oklch(0.15 0 0);
-  --card: oklch(0.99 0.005 85);
-  --card-foreground: oklch(0.15 0 0);
-  --popover: oklch(0.99 0.005 85);
-  --popover-foreground: oklch(0.15 0 0);
-  --primary: oklch(0.35 0.08 145);
-  --primary-foreground: oklch(0.98 0.01 85);
-  --secondary: oklch(0.92 0.02 85);
-  --secondary-foreground: oklch(0.15 0 0);
-  --muted: oklch(0.94 0.015 85);
-  --muted-foreground: oklch(0.45 0.02 85);
-  --accent: oklch(0.55 0.15 35);
-  --accent-foreground: oklch(0.98 0.01 85);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.88 0.02 85);
-  --input: oklch(0.88 0.02 85);
-  --ring: oklch(0.35 0.08 145);
-  --chart-1: oklch(0.35 0.08 145);
-  --chart-2: oklch(0.55 0.15 35);
-  --chart-3: oklch(0.45 0.12 50);
-  --chart-4: oklch(0.25 0.05 145);
-  --chart-5: oklch(0.65 0.18 40);
-  --sidebar: oklch(0.98 0.01 85);
-  --sidebar-foreground: oklch(0.15 0 0);
-  --sidebar-primary: oklch(0.35 0.08 145);
-  --sidebar-primary-foreground: oklch(0.98 0.01 85);
-  --sidebar-accent: oklch(0.92 0.02 85);
-  --sidebar-accent-foreground: oklch(0.15 0 0);
-  --sidebar-border: oklch(0.88 0.02 85);
-  --sidebar-ring: oklch(0.35 0.08 145);
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-karla), Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-.dark {
-  --background: oklch(0.12 0.01 145);
-  --foreground: oklch(0.95 0.01 85);
-  --card: oklch(0.15 0.01 145);
-  --card-foreground: oklch(0.95 0.01 85);
-  --popover: oklch(0.15 0.01 145);
-  --popover-foreground: oklch(0.95 0.01 85);
-  --primary: oklch(0.45 0.1 145);
-  --primary-foreground: oklch(0.98 0.01 85);
-  --secondary: oklch(0.22 0.02 145);
-  --secondary-foreground: oklch(0.95 0.01 85);
-  --muted: oklch(0.22 0.02 145);
-  --muted-foreground: oklch(0.65 0.02 85);
-  --accent: oklch(0.55 0.15 35);
-  --accent-foreground: oklch(0.98 0.01 85);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.45 0.1 145);
-  --chart-1: oklch(0.45 0.1 145);
-  --chart-2: oklch(0.65 0.18 40);
-  --chart-3: oklch(0.55 0.15 35);
-  --chart-4: oklch(0.35 0.08 145);
-  --chart-5: oklch(0.75 0.2 45);
-  --sidebar: oklch(0.15 0.01 145);
-  --sidebar-foreground: oklch(0.95 0.01 85);
-  --sidebar-primary: oklch(0.45 0.1 145);
-  --sidebar-primary-foreground: oklch(0.98 0.01 85);
-  --sidebar-accent: oklch(0.22 0.02 145);
-  --sidebar-accent-foreground: oklch(0.95 0.01 85);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.45 0.1 145);
+html {
+  scroll-behavior: smooth;
+  background: var(--background);
 }
 
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
+::selection {
+  background: var(--primary);
+  color: #0d0d0b;
+}
+
+.font-display {
+  font-family: var(--font-lora), Georgia, serif;
+}
+
+.swagat-admin {
+  min-height: 100vh;
+  background-color: #f3e8d6;
+  color: #2a0d09;
+  --color-orange-50: #f3e8d6;
+  --color-orange-100: #eadcc3;
+  --color-orange-200: #d7c6a5;
+  --color-orange-300: #c7ad78;
+  --color-orange-400: #9b552d;
+  --color-orange-500: #9b552d;
+  --color-orange-600: #370a06;
+  --color-orange-700: #54170f;
+  --color-orange-800: #370a06;
+  --color-red-50: #f1e9db;
+  --color-red-100: #eadcc3;
+  --color-red-200: #d7c6a5;
+  --color-red-300: #c7ad78;
+  --color-red-400: #9b552d;
+  --color-red-500: #54170f;
+  --color-red-600: #370a06;
+  --color-red-700: #250604;
+  --color-red-800: #120302;
+  --color-green-50: #f3e8d6;
+  --color-green-100: #eadcc3;
+  --color-green-200: #d7c6a5;
+  --color-green-300: #c7ad78;
+  --color-green-400: #9b552d;
+  --color-green-500: #54170f;
+  --color-green-600: #370a06;
+  --color-green-700: #250604;
+  --color-green-800: #120302;
+  --color-amber-50: #f3e8d6;
+  --color-amber-100: #eadcc3;
+  --color-amber-200: #d7c6a5;
+  --color-amber-300: #c7ad78;
+  --color-amber-400: #c7ad78;
+  --color-amber-500: #9b552d;
+  --color-amber-600: #54170f;
+  --color-amber-700: #370a06;
+  --color-amber-800: #250604;
+}
+
+.nav-link:hover {
+  color: var(--primary);
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
   }
-  body {
-    @apply bg-background text-foreground;
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) translateY(0);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+
+/* Logo: fade in and gently float */
+.loader-logo {
+  opacity: 0;
+  animation:
+    logo-appear 1.2s ease-out forwards,
+    logo-float 4s ease-in-out 1.2s infinite;
+}
+
+@keyframes logo-appear {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.9);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes logo-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+/* Heading: reveal smoothly */
+.loader-heading {
+  opacity: 0;
+  animation: text-reveal 0.9s ease-out 0.4s forwards;
+}
+
+/* Description: appears after the heading */
+.loader-copy {
+  opacity: 0;
+  animation: text-reveal 0.9s ease-out 0.7s forwards;
+}
+
+@keyframes text-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Flower: gentle rotation */
+.loader-flower {
+  display: inline-block;
+  transform-origin: center;
+  animation: flower-sway 3s ease-in-out infinite;
+}
+
+@keyframes flower-sway {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+
+  50% {
+    transform: rotate(8deg);
+  }
+}
+
+/* Loading bar: continuous movement */
+.loading-bar {
+  animation: loading-progress 1.8s ease-in-out infinite;
+}
+
+@keyframes loading-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+/* Accessibility: reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  .loader-logo,
+  .loader-heading,
+  .loader-copy,
+  .loader-flower,
+  .loading-bar {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }

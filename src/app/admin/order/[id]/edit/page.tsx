@@ -1,7 +1,5 @@
 "use client"
 
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { AppSidebar } from "@/components/app-sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -24,24 +22,28 @@ import {
   Star,
   Clock,
   CheckCircle2,
-  AlertCircle,
 } from "lucide-react"
 import { useState, useEffect } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
+import { getUserFriendlyErrorMessage } from "@/lib/errors"
+import { ErrorState } from "@/components/ui/error-state"
+import { AdminFormSkeleton } from "@/components/admin/loading-skeletons"
 import Image from "next/image"
 
 // Order data types
 interface OrderItem {
   id: number
   name: string
-  description: string
+  description: string | null
   price: number
+  original_price?: number
+  discount_amount?: number
   quantity: number
-  category: string
+  category: string | null
   is_spicy: boolean
   is_vegetarian: boolean
-  image_url: string
+  image_url: string | null
 }
 
 interface Order {
@@ -54,8 +56,14 @@ interface Order {
   delivery_city: string
   delivery_zip_code: string
   payment_method: string
+  payment_status?: string
+  delivery_option: "delivery" | "pickup"
+  estimated_delivery_minutes: number
   status: "pending" | "confirmed" | "preparing" | "ready" | "delivered" | "cancelled"
   subtotal: number
+  discount_amount: number
+  vat_amount: number
+  service_charge: number
   delivery_fee: number
   total_amount: number
   notes?: string
@@ -75,6 +83,9 @@ const orderStatuses = [
 ]
 
 const paymentMethods = [
+  { value: "card", label: "Card" },
+  { value: "qrph", label: "QRPh" },
+  { value: "bank_transfer", label: "Bank Transfer" },
   { value: "cash", label: "Cash on Delivery" },
   { value: "gcash", label: "GCash" },
   { value: "paypal", label: "PayPal" },
@@ -82,30 +93,46 @@ const paymentMethods = [
   { value: "maya", label: "Maya" },
 ]
 
+function getOrderTotals(items: OrderItem[], deliveryFee: number) {
+  const subtotal = items.reduce((sum, item) => sum + Number(item.original_price ?? item.price) * item.quantity, 0)
+  const discount = items.reduce(
+    (sum, item) => sum + Math.max(0, Number(item.original_price ?? item.price) - Number(item.price)) * item.quantity,
+    0,
+  )
+  const taxableSubtotal = Math.max(0, subtotal - discount)
+  const vat = Math.round(taxableSubtotal * 0.12 * 100) / 100
+  const serviceCharge = Math.round(taxableSubtotal * 0.1 * 100) / 100
+
+  return {
+    subtotal,
+    discount_amount: discount,
+    vat_amount: vat,
+    service_charge: serviceCharge,
+    total_amount: taxableSubtotal + vat + serviceCharge + deliveryFee,
+  }
+}
+
 export default function EditOrderPage() {
   const params = useParams()
   const router = useRouter()
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [order, setOrder] = useState<Order | null>(null)
-  const [isMobile, setIsMobile] = useState(false)
-
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768)
-    }
-    checkMobile()
-    window.addEventListener("resize", checkMobile)
-    return () => window.removeEventListener("resize", checkMobile)
-  }, [])
 
   // Fetch order data
   useEffect(() => {
     const fetchOrder = async () => {
+      setLoading(true)
+      setLoadError(null)
+      setOrder(null)
+
       try {
         const token = localStorage.getItem("auth_token")
         if (!token) {
+          setLoadError("Please sign in to access this order.")
           router.push("/login")
           return
         }
@@ -118,23 +145,33 @@ export default function EditOrderPage() {
         })
 
         if (!response.ok) {
-          throw new Error("Failed to fetch order")
+          throw new Error(`Request failed (${response.status})`)
         }
 
         const result = await response.json()
         if (result.success) {
-          setOrder(result.data)
+          setOrder({
+            ...result.data,
+            delivery_address: result.data.delivery_address || "",
+            delivery_city: result.data.delivery_city || "",
+            delivery_zip_code: result.data.delivery_zip_code || "",
+            subtotal: Number(result.data.subtotal) || 0,
+            discount_amount: Number(result.data.discount_amount) || 0,
+            vat_amount: Number(result.data.vat_amount) || 0,
+            service_charge: Number(result.data.service_charge) || 0,
+            delivery_fee: Number(result.data.delivery_fee) || 0,
+            total_amount: Number(result.data.total_amount) || 0,
+            items: Array.isArray(result.data.items) ? result.data.items : [],
+          })
         } else {
           throw new Error(result.message || "Failed to fetch order")
         }
-      } catch (error) {
-        console.error("Error fetching order:", error)
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: "Failed to load order details",
+      } catch (error: unknown) {
+        const message = getUserFriendlyErrorMessage(error, "Unable to load order details.")
+        console.error("Failed to load order", {
+          name: error instanceof Error ? error.name : "UnknownError",
         })
-        router.push("/admin/order")
+        setLoadError(message)
       } finally {
         setLoading(false)
       }
@@ -143,7 +180,7 @@ export default function EditOrderPage() {
     if (params.id) {
       fetchOrder()
     }
-  }, [params.id, router, toast])
+  }, [params.id, router, loadAttempt])
 
   const handleSave = async () => {
     if (!order) return
@@ -173,6 +210,7 @@ export default function EditOrderPage() {
           status: order.status,
           delivery_fee: order.delivery_fee,
           notes: order.notes,
+          items: order.items.map((item) => ({ id: item.id, quantity: item.quantity })),
         }),
       })
 
@@ -187,12 +225,12 @@ export default function EditOrderPage() {
       })
 
       router.push("/admin/order")
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error updating order:", error)
       toast({
         variant: "destructive",
         title: "Error",
-        description: error.message || "Failed to update order",
+        description: getUserFriendlyErrorMessage(error, "Failed to update order."),
       })
     } finally {
       setSaving(false)
@@ -200,109 +238,65 @@ export default function EditOrderPage() {
   }
 
   const updateItemQuantity = (itemIndex: number, newQuantity: number) => {
-    if (!order || newQuantity < 0) return
+    if (!order || newQuantity < 1) return
 
     const updatedItems = [...order.items]
-    updatedItems[itemIndex].quantity = newQuantity
-
-    // Recalculate totals
-    const subtotal = updatedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
-    const total_amount = subtotal + order.delivery_fee
+    updatedItems[itemIndex] = { ...updatedItems[itemIndex], quantity: newQuantity }
+    const totals = getOrderTotals(updatedItems, order.delivery_fee)
 
     setOrder({
       ...order,
       items: updatedItems,
-      subtotal,
-      total_amount,
+      ...totals,
     })
   }
 
   const removeItem = (itemIndex: number) => {
     if (!order) return
 
-    const updatedItems = order.items.filter((_, index) => index !== itemIndex)
+    if (order.items.length <= 1) {
+      toast({
+        variant: "destructive",
+        title: "Keep one dish",
+        description: "An order must contain at least one dish.",
+      })
+      return
+    }
 
-    // Recalculate totals
-    const subtotal = updatedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
-    const total_amount = subtotal + order.delivery_fee
+    const updatedItems = order.items.filter((_, index) => index !== itemIndex)
+    const totals = getOrderTotals(updatedItems, order.delivery_fee)
 
     setOrder({
       ...order,
       items: updatedItems,
-      subtotal,
-      total_amount,
+      ...totals,
     })
   }
 
-  if (loading) {
-    return (
-      <SidebarProvider defaultOpen={!isMobile}>
-        <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 via-red-50 to-orange-50">
-          <AppSidebar />
-          <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-            <div className="flex items-center justify-center min-h-screen">
-              <div className="flex flex-col items-center gap-4 p-8 bg-white rounded-2xl shadow-lg">
-                <div className="w-16 h-16 bg-gradient-to-r from-red-500 to-orange-500 rounded-full flex items-center justify-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-white" />
-                </div>
-                <div className="text-center">
-                  <h3 className="text-lg font-semibold text-gray-900">Loading Order</h3>
-                  <p className="text-gray-600">Please wait while we fetch the order details...</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </SidebarProvider>
-    )
-  }
+  if (loading) return <AdminFormSkeleton />
 
   if (!order) {
     return (
-      <SidebarProvider defaultOpen={!isMobile}>
-        <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 via-red-50 to-orange-50">
-          <AppSidebar />
-          <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-            <div className="flex items-center justify-center min-h-screen">
-              <div className="text-center p-8 bg-white rounded-2xl shadow-lg max-w-md">
-                <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <AlertCircle className="h-8 w-8 text-red-500" />
-                </div>
-                <h2 className="text-xl font-semibold mb-2 text-gray-900">Order Not Found</h2>
-                <p className="text-gray-600 mb-6">The requested order could not be found or may have been deleted.</p>
-                <Button
-                  onClick={() => router.push("/admin/order")}
-                  className="bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-700 hover:to-orange-700"
-                >
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to Orders
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </SidebarProvider>
+      <div className="-m-4 space-y-4 p-3 sm:-m-6 sm:p-4 md:p-6 lg:-m-8 lg:p-6">
+        <ErrorState
+          title={loadError ? "Couldn’t load order" : "Order not found"}
+          description={loadError || "The requested order could not be found or may have been deleted."}
+          onRetry={loadError ? () => setLoadAttempt((attempt) => attempt + 1) : undefined}
+        />
+        <Button
+          variant="outline"
+          onClick={() => router.push("/admin/order")}
+          className="mx-auto flex"
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Orders
+        </Button>
+      </div>
     )
   }
 
   return (
-    <SidebarProvider defaultOpen={!isMobile}>
-      <div className="flex min-h-screen w-full bg-gradient-to-br from-orange-50 via-red-50 to-orange-50">
-        <AppSidebar />
-        <div className={`flex-1 min-w-0 ${isMobile ? "ml-0" : "ml-72"}`}>
-          {isMobile && (
-            <div className="sticky top-0 z-50 flex h-14 items-center gap-3 border-b bg-white/80 backdrop-blur-sm px-4 md:hidden shadow-sm">
-              <SidebarTrigger className="-ml-1" />
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-gradient-to-r from-red-500 to-orange-500 rounded-lg flex items-center justify-center">
-                  <Package className="w-4 h-4 text-white" />
-                </div>
-                <span className="text-sm font-semibold">Edit Order</span>
-              </div>
-            </div>
-          )}
-
-          <main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6">
+    <div className="-m-4 min-w-0 p-3 sm:-m-6 sm:p-4 md:p-6 lg:-m-8 lg:p-6">
             <div className="max-w-6xl mx-auto space-y-6">
               <div className="bg-white rounded-2xl shadow-sm border border-orange-100 p-6">
                 <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center justify-between">
@@ -339,6 +333,10 @@ export default function EditOrderPage() {
                         <div className="flex items-center gap-1">
                           <User className="w-4 h-4" />
                           {order.customer_name}
+                        </div>
+                        <div className="flex items-center gap-1 capitalize">
+                          <Package className="w-4 h-4" />
+                          {order.delivery_option === "pickup" ? "Pick-up" : "Delivery"} · {order.estimated_delivery_minutes} min
                         </div>
                       </div>
                     </div>
@@ -632,7 +630,7 @@ export default function EditOrderPage() {
                     <CardContent className="p-6">
                       <Select
                         value={order.status}
-                        onValueChange={(value) => setOrder({ ...order, status: value as any })}
+                        onValueChange={(value) => setOrder({ ...order, status: value as Order["status"] })}
                       >
                         <SelectTrigger className="border-orange-200 focus:border-red-400 h-12">
                           <SelectValue />
@@ -705,6 +703,20 @@ export default function EditOrderPage() {
                           <span className="text-gray-600">Subtotal:</span>
                           <span className="font-semibold text-lg">₱{order.subtotal.toFixed(2)}</span>
                         </div>
+                        {order.discount_amount > 0 && (
+                          <div className="flex justify-between items-center py-2">
+                            <span className="text-gray-600">Discount:</span>
+                            <span className="font-semibold text-lg">−₱{order.discount_amount.toFixed(2)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between items-center py-2">
+                          <span className="text-gray-600">VAT (12%):</span>
+                          <span className="font-semibold text-lg">₱{order.vat_amount.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2">
+                          <span className="text-gray-600">Service charge (10%):</span>
+                          <span className="font-semibold text-lg">₱{order.service_charge.toFixed(2)}</span>
+                        </div>
                         <div className="flex justify-between items-center py-2">
                           <span className="text-gray-600">Delivery Fee:</span>
                           <div className="flex items-center gap-2">
@@ -717,7 +729,7 @@ export default function EditOrderPage() {
                                 setOrder({
                                   ...order,
                                   delivery_fee: newDeliveryFee,
-                                  total_amount: order.subtotal + newDeliveryFee,
+                                  ...getOrderTotals(order.items, newDeliveryFee),
                                 })
                               }}
                               className="w-24 h-9 text-right border-orange-200 focus:border-red-400"
@@ -743,9 +755,6 @@ export default function EditOrderPage() {
                 </div>
               </div>
             </div>
-          </main>
-        </div>
-      </div>
-    </SidebarProvider>
+    </div>
   )
 }

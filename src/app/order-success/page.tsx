@@ -28,7 +28,10 @@ const OrderSuccess = () => {
         // For demo purposes, we'll fetch the latest orders and find by order number
         const response = await apiClient.getOrders({ page: "1", per_page: "10" });
         if (response.success && response.data) {
-          const foundOrder = response.data.items.find((o) => o.order_number === orderNumber);
+          const orders = Array.isArray(response.data)
+            ? response.data
+            : response.data.items || response.data.orders || response.data.data || [];
+          const foundOrder = orders.find((o) => o.order_number === orderNumber);
           if (foundOrder) {
             setOrder(foundOrder);
           }
@@ -102,7 +105,7 @@ const OrderSuccess = () => {
                     <Package className="w-6 h-6 text-red-600" />
                     <div className="text-left">
                       <p className="font-medium text-red-700">Order Received</p>
-                      <p className="text-xs text-red-600">We're preparing your food</p>
+                      <p className="text-xs text-red-600">We&apos;re preparing your food</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 p-3 bg-orange-50 rounded-lg">
@@ -199,7 +202,7 @@ const OrderSuccess = () => {
 
             <div className="text-center mt-8 p-4 bg-red-50/80 rounded-lg">
               <p className="text-red-700 font-medium mb-2">감사합니다! Thank you for choosing our Korean restaurant!</p>
-              <p className="text-sm text-red-600">We'll send you updates about your order via email and SMS.</p>
+              <p className="text-sm text-red-600">We&apos;ll send you updates about your order via email and SMS.</p>
             </div>
           </div>
         </div>
