@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Navbar from "../components/layout/navbar";
-import Footer from "../components/layout/footer";
+import Footer from "../components/layout/Footer";
 import PwaRegister from "../components/pwa-register";
 import SplashScreen from "../components/layout/splash-screen";
 import FloatingSocials from "../components/layout/floating-socials";
