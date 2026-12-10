@@ -5,11 +5,13 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { ArrowLeft, Check, LoaderCircle, ShoppingBag } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { createOrderFormData } from "@/lib/order-form-data";
-import { MIN_DISH_QUANTITY } from "@/lib/order-quantity";
 import { useCart, type CartItem } from "../../components/cart-provider";
 import CartMessage from "../../components/cart/CartMessage";
 import CartRow from "../../components/cart/CartRow";
 import CartStub, { StubRow } from "../../components/cart/CartStub";
+
+const MIN_DISH_QUANTITY = 1
+const MAX_DISH_QUANTITY = 10
 
 type DeliveryOption = "delivery" | "pickup";
 type PaymentMethod = "card" | "qrph" | "bank_transfer";

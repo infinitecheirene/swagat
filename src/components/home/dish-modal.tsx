@@ -91,7 +91,7 @@ export default function DishModal({ dish, onClose }: Props) {
                   Spice
                 </p>
                 <p className="mt-1 text-sm">
-                  {dish.spiceLevel || (dish.isSpicy ? "Spicy" : "Ask our team")}
+                  {dish.isSpicy ? dish.spiceLevel || "Mild" : "Not spicy"}
                 </p>
               </div>
               <div className="bg-[#0d0d0b] p-4">

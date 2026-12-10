@@ -107,6 +107,7 @@ export interface MenuItem {
   image: string
   isSpicy?: boolean
   is_spicy?: boolean
+  spice_level?: "Mild" | "Medium" | "Spicy" | "Customizable"
   vegan_option?: boolean
   isFeatured?: boolean;
 }

@@ -1,4 +1,6 @@
 
+export type SpiceLevel = "Mild" | "Medium" | "Spicy" | "Customizable";
+
 export type MenuItem = {
   id?: number | string;
   name: string;
@@ -10,8 +12,9 @@ export type MenuItem = {
   fullDescription?: string;
   discountedPrice?: number;
   isSwagatFavorite?: boolean;
+  isSpicy?: boolean;
   veganOption?: boolean;
-  spiceLevel?: "Mild" | "Medium" | "Spicy";
+  spiceLevel?: SpiceLevel;
   allergens?: string;
   metaTitle?: string;
   metaDescription?: string;

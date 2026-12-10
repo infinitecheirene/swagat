@@ -53,7 +53,7 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import { getUserFriendlyErrorMessage } from "@/lib/errors"
 import { ErrorState } from "@/components/ui/error-state"
-import { canonicalDishUrl, slugifyDishName } from "@/lib/menu-data"
+import { canonicalDishUrl, slugifyDishName, type SpiceLevel } from "@/lib/menu-data"
 import { cn } from "@/lib/utils"
 
 interface Product {
@@ -66,7 +66,7 @@ interface Product {
   is_spicy?: boolean
   full_description?: string
   vegan_option?: boolean
-  spice_level?: "Mild" | "Medium" | "Spicy"
+  spice_level?: SpiceLevel
   allergens?: string
   discounted_price?: number | string | null
   is_swagat_favorite?: boolean
@@ -119,6 +119,7 @@ const spiceOptions = [
   { value: "Mild", label: "Mild" },
   { value: "Medium", label: "Medium" },
   { value: "Spicy", label: "Spicy" },
+  { value: "Customizable", label: "Customizable" },
 ]
 
 const pageSizeOptions = [
@@ -136,7 +137,7 @@ const emptyForm = {
   is_spicy: false,
   is_swagat_favorite: false,
   vegan_option: false,
-  spice_level: "Mild" as "Mild" | "Medium" | "Spicy",
+  spice_level: "Mild" as SpiceLevel,
   full_description: "",
   allergens: "",
   discounted_price: "",
@@ -330,7 +331,7 @@ function PropertyBadges({ p, showLabels = true }: { p: Product; showLabels?: boo
       {p.is_spicy && (
         <Badge variant="secondary" className="gap-1 bg-[#9b2c1f]/10 px-1.5 text-xs font-medium text-[#9b2c1f]">
           <Flame className="h-3 w-3" />
-          {showLabels && "Spicy"}
+          {showLabels && (p.spice_level || "Mild")}
         </Badge>
       )}
       {p.vegan_option && (
@@ -649,7 +650,7 @@ export default function ProductsAdminPage() {
 
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }))
- 
+
   const resetForm = () => {
     setForm(emptyForm)
     setFormErrors({})
@@ -978,7 +979,7 @@ export default function ProductsAdminPage() {
                           >
                             {p.name}
                           </button>
-                          {p.spice_level && p.is_spicy && <p className="text-xs text-[#7a6350]">{p.spice_level}</p>}
+                          {p.is_spicy && <p className="text-xs text-[#7a6350]">{p.spice_level || "Mild"}</p>}
                         </div>
                       </div>
                     </td>
@@ -1112,13 +1113,13 @@ export default function ProductsAdminPage() {
                       </dd>
                     </div>
 
-                    {viewing.spice_level && (
+                    {viewing.is_spicy && (
                       <div>
                         <dt className="text-xs font-medium text-[#7a6350]">
                           Spice level
                         </dt>
                         <dd className="mt-1 text-[#370a06]">
-                          {viewing.spice_level}
+                          {viewing.spice_level || "Mild"}
                         </dd>
                       </div>
                     )}
@@ -1290,14 +1291,6 @@ export default function ProductsAdminPage() {
                     label="Category"
                   />
                 </FormField>
-                <FormField label="Spice level">
-                  <AppSelect
-                    value={form.spice_level}
-                    onValueChange={(v) => setForm((f) => ({ ...f, spice_level: v as FormState["spice_level"] }))}
-                    options={spiceOptions}
-                    label="Spice level"
-                  />
-                </FormField>
               </div>
 
               <FormField label="Dish image" htmlFor="image">
@@ -1327,6 +1320,27 @@ export default function ProductsAdminPage() {
                     {t.label}
                   </label>
                 ))}
+                {form.is_spicy && (
+                  <div className="flex min-w-0 items-center justify-between gap-4 px-3">
+                    <span className="shrink-0 text-sm font-medium text-[#2a0d09]">
+                      Spice level
+                    </span>
+
+                    <div className="w-48">
+                      <AppSelect
+                        value={form.spice_level}
+                        onValueChange={(v) =>
+                          setForm((f) => ({
+                            ...f,
+                            spice_level: v as FormState["spice_level"],
+                          }))
+                        }
+                        options={spiceOptions}
+                        label="Spice level"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </fieldset>
 

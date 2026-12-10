@@ -1,7 +1,9 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { CartItem, MenuItem } from "@/types"
-import { MIN_DISH_QUANTITY } from "@/lib/order-quantity"
+
+const MIN_DISH_QUANTITY = 1
+const MAX_DISH_QUANTITY = 10
 
 interface CartStore {
   items: CartItem[]

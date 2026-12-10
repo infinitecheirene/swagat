@@ -12,9 +12,11 @@ import type { CheckoutInfo } from "@/types"
 import { useRouter } from "next/navigation"
 import { toast } from "@/hooks/use-toast"
 import { createOrderFormData } from "@/lib/order-form-data"
-import { MAX_DISH_QUANTITY, MIN_DISH_QUANTITY } from "@/lib/order-quantity"
 import { Banknote, Lock, Package, LogIn, X, Copy, Check, Minus, Plus } from "lucide-react"
 import Link from "next/link"
+
+const MIN_DISH_QUANTITY = 1
+const MAX_DISH_QUANTITY = 10
 
 interface ExtendedCheckoutInfo extends Omit<CheckoutInfo, "paymentMethod"> {
   paymentMethod: "cash" | "gcash" | "security_bank"

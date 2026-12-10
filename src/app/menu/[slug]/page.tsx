@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Flame, Leaf, Star } from "lucide-react";
 import { formatPrice, slugifyDishName } from "../../../lib/menu-data";
+import type { SpiceLevel } from "../../../lib/menu-data";
 import AddToCartButton from "@/components/cart/add-to-cart-button";
 
 type PublicProduct = {
@@ -15,9 +16,10 @@ type PublicProduct = {
   price: number | string;
   discounted_price?: number | string | null;
   image?: string | null;
+  is_spicy?: boolean;
   is_swagat_favorite?: boolean;
   vegan_option?: boolean;
-  spice_level?: "Mild" | "Medium" | "Spicy";
+  spice_level?: SpiceLevel;
   allergens?: string | null;
   slug: string;
   meta_title?: string | null;
@@ -116,6 +118,9 @@ export default async function MenuDishPage({ params }: MenuDishPageProps) {
   const hasDiscount = discounted !== null && discounted < price;
   const finalPrice = hasDiscount ? discounted : price;
   const categorySlug = slugifyDishName(product.category);
+  const spiceLevel = product.is_spicy
+    ? product.spice_level || "Mild"
+    : null;
 
   const longDescription =
     product.full_description && product.full_description !== product.description
@@ -133,7 +138,7 @@ export default async function MenuDishPage({ params }: MenuDishPageProps) {
             ? "Available"
             : "Not available",
     },
-    { label: "Spice level", value: product.spice_level || null },
+    ...(spiceLevel ? [{ label: "Spice level", value: spiceLevel }] : []),
     { label: "Allergens", value: product.allergens || "Please ask our team" },
   ].filter((fact): fact is { label: string; value: string } => Boolean(fact.value));
 
@@ -187,12 +192,12 @@ export default async function MenuDishPage({ params }: MenuDishPageProps) {
               {product.name}
             </h1>
 
-            {(product.spice_level || product.vegan_option) && (
+            {(spiceLevel || product.vegan_option) && (
               <div className="mt-5 flex flex-wrap gap-2">
-                {product.spice_level && (
+                {spiceLevel && (
                   <span className="inline-flex items-center gap-1.5 border border-[#ff9900]/40 px-3 py-1 text-xs text-[#ff9900]">
                     <Flame className="h-3.5 w-3.5" />
-                    {product.spice_level}
+                    {spiceLevel}
                   </span>
                 )}
                 {product.vegan_option && (

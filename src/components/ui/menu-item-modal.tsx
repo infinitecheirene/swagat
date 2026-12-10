@@ -48,6 +48,7 @@ export default function MenuItemModal({ item, children }: MenuItemModalProps) {
   }
 
   const isSpicy = item.isSpicy || item.is_spicy || false
+  const spiceLevel = isSpicy ? item.spice_level || "Mild" : null
   const isVegetarian = item.vegan_option || item.vegan_option || false
 
   return (
@@ -72,10 +73,10 @@ export default function MenuItemModal({ item, children }: MenuItemModalProps) {
           </div>
 
           <div className="flex justify-center gap-2">
-            {isSpicy && (
+            {spiceLevel && (
               <Badge variant="destructive" className="bg-red-600 text-white">
                 <Flame className="w-4 h-4 mr-1" />
-                Spicy
+                {spiceLevel}
               </Badge>
             )}
             {isVegetarian && (

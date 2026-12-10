@@ -59,6 +59,7 @@ export default function MenuItemCard({ item }: MenuItemCardProps) {
   }
 
   const isSpicy = item.isSpicy || item.is_spicy
+  const spiceLevel = isSpicy ? item.spice_level || "Mild" : null
   const isVegetarian = item.vegan_option || item.vegan_option
 
   return (
@@ -99,6 +100,12 @@ export default function MenuItemCard({ item }: MenuItemCardProps) {
           <div className="flex flex-col justify-between p-4 flex-1">
             <div>
               <h3 className="text-lg font-semibold text-white line-clamp-2">{item.name}</h3>
+              {spiceLevel && (
+                <span className="mt-1 inline-flex items-center gap-1 text-xs text-red-300">
+                  <Flame className="h-3 w-3" />
+                  {spiceLevel}
+                </span>
+              )}
 
               <div className="hidden md:block">
                 <p className="text-md text-gray-300 mb-2 line-clamp-2 leading-snug">
@@ -162,7 +169,7 @@ export default function MenuItemCard({ item }: MenuItemCardProps) {
                 {isSpicy && (
                   <Badge className="bg-red-500 text-white border border-red-600 flex items-center gap-1 text-xs sm:text-sm">
                     <Flame className="w-3 h-3 sm:w-4 sm:h-4" />
-                    Spicy
+                    {spiceLevel}
                   </Badge>
                 )}
                 {isVegetarian && (

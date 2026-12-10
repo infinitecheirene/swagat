@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, Flame, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCart } from "../cart-provider";
 import DishModal from "./dish-modal";
-import { formatPrice } from "../../lib/menu-data";
+import { formatPrice, type SpiceLevel } from "../../lib/menu-data";
+import { ApiError, getUserFriendlyErrorMessage } from "@/lib/errors";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type ProductRecord = {
   id: number;
@@ -20,7 +22,7 @@ type ProductRecord = {
   is_swagat_favorite: boolean;
   is_spicy?: boolean;
   vegan_option?: boolean;
-  spice_level?: string | null;
+  spice_level?: SpiceLevel | null;
   allergens?: string | null;
 };
 
@@ -34,7 +36,7 @@ export type SignatureDish = {
   image: string | null;
   isSpicy?: boolean;
   veganOption?: boolean;
-  spiceLevel?: string | null;
+  spiceLevel?: SpiceLevel | null;
   allergens?: string | null;
 };
 
@@ -102,18 +104,24 @@ export default function SignatureDishes() {
           "/api/product?is_swagat_favorite=true&per_page=4",
           { cache: "no-store" },
         );
-        const data: unknown = await response.json();
+        let data: unknown;
+        try {
+          data = await response.json();
+        } catch {
+          throw new ApiError("The service returned an invalid response.", 502);
+        }
 
         if (!response.ok) {
-          throw new Error(
+          throw new ApiError(
             data && typeof data === "object" && "message" in data &&
               typeof data.message === "string"
               ? data.message
               : "Unable to load Swagat favorites.",
+            response.status,
           );
         }
         if (!Array.isArray(data) || !data.every(isProductRecord)) {
-          throw new Error("The product service returned an invalid response.");
+          throw new ApiError("The service returned an invalid response.", 502);
         }
 
         const favoriteDishes = data
@@ -134,15 +142,16 @@ export default function SignatureDishes() {
           }));
 
         if (!favoriteDishes.every((dish) => Number.isFinite(dish.price))) {
-          throw new Error("The product service returned an invalid dish price.");
+          throw new ApiError("The service returned an invalid dish price.", 502);
         }
         if (!cancelled) setDishes(favoriteDishes);
       } catch (fetchError) {
         if (!cancelled) {
           setError(
-            fetchError instanceof Error
-              ? fetchError.message
-              : "Unable to load Swagat favorites.",
+            getUserFriendlyErrorMessage(
+              fetchError,
+              "Unable to load Swagat favorites. Please try again.",
+            ),
           );
         }
       } finally {
@@ -176,18 +185,44 @@ export default function SignatureDishes() {
         </Link>
       </div>
 
-      <div className="mt-14 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
+      <div
+        className="mt-14 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4"
+        aria-busy={loading}
+      >
         {loading ? (
-          <p className="col-span-full text-sm text-white/55" role="status">
-            Loading Swagat favorites...
-          </p>
+          <div
+            className="col-span-full grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4"
+            role="status"
+            aria-label="Loading Swagat favorites"
+          >
+            {Array.from({ length: 4 }, (_, index) => (
+              <figure
+                key={index}
+                aria-hidden="true"
+                className={`space-y-5 ${["", "lg:mt-16", "lg:mt-6", "lg:mt-24"][index]}`}
+              >
+                <Skeleton className="aspect-[4/5] w-full rounded-none bg-white/[0.08]" />
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
+                    <Skeleton className="h-6 w-2/3 rounded-none bg-white/[0.08]" />
+                    <Skeleton className="h-4 w-16 rounded-none bg-white/[0.08]" />
+                  </div>
+                  <Skeleton className="h-4 w-full rounded-none bg-white/[0.06]" />
+                  <Skeleton className="h-4 w-4/5 rounded-none bg-white/[0.06]" />
+                  <Skeleton className="h-10 w-32 rounded-none bg-white/[0.08]" />
+                </div>
+              </figure>
+            ))}
+            <span className="sr-only">Loading Swagat favorites...</span>
+          </div>
         ) : error ? (
           <div className="col-span-full text-sm text-white/70" role="alert">
-            <p>{error}</p>
+            <p className="font-medium text-white">Favorites are temporarily unavailable.</p>
+            <p className="mt-1">{error}</p>
             <button
               type="button"
               onClick={() => setRetry((current) => current + 1)}
-              className="mt-3 text-[#ff9900] underline underline-offset-4"
+              className="mt-3 min-h-10 text-[#ff9900] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ff9900]"
             >
               Try again
             </button>
@@ -243,6 +278,12 @@ export default function SignatureDishes() {
               <p className="text-md mt-3 leading-relaxed text-white/55">
                 {dish.description}
               </p>
+              {dish.isSpicy && (
+                <span className="mt-3 inline-flex items-center gap-1.5 border border-[#ff9900]/35 px-2.5 py-1 text-xs text-[#ffb84d]">
+                  <Flame className="h-3.5 w-3.5" />
+                  {dish.spiceLevel || "Mild"}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() =>

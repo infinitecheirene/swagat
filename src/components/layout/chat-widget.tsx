@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Download, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Download } from "lucide-react";
 
 const ROUTES = {
   order: "/menu",
@@ -20,6 +20,16 @@ const INFO = {
   instagram: "https://www.instagram.com/swagatrada",
   maps: "https://www.google.com/maps/search/?api=1&query=Swagat+at+Rada+105+Rada+Street+Legazpi+Village+Makati",
 };
+
+/**
+ * Browsers only allow the native install dialog after a user gesture, so a
+ * truly silent install is impossible. With AUTO_INSTALL on, the native dialog
+ * opens on the visitor's first tap/click anywhere on the page (once the
+ * browser says the app is installable). Set to false to require the button.
+ */
+const AUTO_INSTALL = true;
+const DISMISS_KEY = "swagat-install-dismissed-at";
+const DISMISS_DAYS = 7;
 
 type Action = { label: string; href: string; external?: boolean };
 type Msg = {
@@ -114,15 +124,32 @@ function detectIntent(input: string): Intent | null {
 const now = () =>
   new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
+function recentlyDismissed(): boolean {
+  try {
+    const at = Number(localStorage.getItem(DISMISS_KEY));
+    return Boolean(at) && Date.now() - at < DISMISS_DAYS * 86_400_000;
+  } catch {
+    return false;
+  }
+}
+
+function rememberDismissal() {
+  try {
+    localStorage.setItem(DISMISS_KEY, String(Date.now()));
+  } catch {
+    /* storage unavailable, ignore */
+  }
+}
+
 export default function ChatWidget() {
   const [open, setOpen] = useState(false);
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
-  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [installPlatform, setInstallPlatform] =
     useState<InstallPlatform>("desktop");
   const [installed, setInstalled] = useState(false);
+  const [dismissed, setDismissed] = useState(true); // true until we've checked storage (avoids a flash)
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState("");
@@ -131,7 +158,9 @@ export default function ChatWidget() {
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const installRef = useRef<BeforeInstallPromptEvent | null>(null);
 
+  // Platform detection, install state, and capture of the browser's install event
   useEffect(() => {
     const isAppleMobile =
       /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
@@ -147,16 +176,26 @@ export default function ChatWidget() {
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     setInstalled(standalone);
-    setShowInstallPrompt(!standalone);
+    setDismissed(recentlyDismissed());
     setShowInstallHelp(platform === "ios");
+
+    // The event may have fired before React hydrated; pick up a stashed copy
+    // (see the optional inline script note) if there is one.
+    const early = (window as Window & { __deferredInstall?: Event })
+      .__deferredInstall;
+    if (early) {
+      installRef.current = early as BeforeInstallPromptEvent;
+      setInstallPrompt(installRef.current);
+    }
 
     const onPrompt = (event: Event) => {
       event.preventDefault();
-      setInstallPrompt(event as BeforeInstallPromptEvent);
+      installRef.current = event as BeforeInstallPromptEvent;
+      setInstallPrompt(installRef.current);
     };
     const onInstalled = () => {
+      installRef.current = null;
       setInstalled(true);
-      setShowInstallPrompt(false);
       setInstallPrompt(null);
     };
 
@@ -167,6 +206,46 @@ export default function ChatWidget() {
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
+
+  const runInstall = useCallback(async () => {
+    const evt = installRef.current;
+    if (!evt) return;
+    installRef.current = null; // a prompt event can only be used once
+    setInstallPrompt(null);
+    try {
+      await evt.prompt();
+      const choice = await evt.userChoice;
+      if (choice.outcome === "accepted") {
+        setInstalled(true);
+      } else {
+        rememberDismissal();
+        setDismissed(true);
+      }
+    } catch (error) {
+      console.error("Could not open the app install prompt:", error);
+    }
+  }, []);
+
+  // Automatic install: open the native dialog on the first click/tap/keypress
+  useEffect(() => {
+    if (!AUTO_INSTALL || !installPrompt || installed || dismissed) return;
+
+    const onGesture = (e: Event) => {
+      const target = e.target as Element | null;
+      // Let the banner's own buttons behave normally
+      if (target?.closest?.("[data-install-ui]")) return;
+      cleanup();
+      void runInstall();
+    };
+    const cleanup = () => {
+      window.removeEventListener("click", onGesture, true);
+      window.removeEventListener("keydown", onGesture, true);
+    };
+
+    window.addEventListener("click", onGesture, true);
+    window.addEventListener("keydown", onGesture, true);
+    return cleanup;
+  }, [installPrompt, installed, dismissed, runInstall]);
 
   const push = (m: Omit<Msg, "id" | "time">) =>
     setMessages((prev) => [
@@ -223,32 +302,23 @@ export default function ChatWidget() {
     respond(text, detectIntent(text));
   };
 
-  const installApp = async () => {
-    if (installPlatform === "ios") {
-      setShowInstallHelp(true);
-      return;
-    }
-
-    if (!installPrompt) {
-      setShowInstallHelp(true);
-      return;
-    }
-
-    try {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      setInstallPrompt(null);
-      if (choice.outcome === "accepted") {
-        setInstalled(true);
-        setShowInstallPrompt(false);
-      } else {
-        setShowInstallHelp(true);
-      }
-    } catch (error) {
-      console.error("Could not open the app install prompt:", error);
-      setShowInstallHelp(true);
-    }
+  const dismissInstall = () => {
+    rememberDismissal();
+    setDismissed(true);
   };
+
+  const onInstallClick = () => {
+    if (installPlatform === "ios" || !installRef.current) {
+      setShowInstallHelp(true);
+      return;
+    }
+    void runInstall();
+  };
+
+  // Only show the banner when installing is actually possible:
+  // iOS always (manual steps), others only once the browser offers the prompt.
+  const canInstall = installPlatform === "ios" || installPrompt !== null;
+  const showBanner = !open && !installed && !dismissed && canInstall;
 
   const last = messages[messages.length - 1];
   const showOptions = !typing && last?.from === "bot";
@@ -309,10 +379,11 @@ export default function ChatWidget() {
                 className={`flex ${m.from === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${m.from === "user"
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                    m.from === "user"
                       ? "rounded-br-sm bg-[#E8A33D] text-[#14130F]"
                       : "rounded-bl-sm bg-[#25231B] text-white"
-                    }`}
+                  }`}
                 >
                   <p className="whitespace-pre-line">{m.text}</p>
 
@@ -334,8 +405,9 @@ export default function ChatWidget() {
                   )}
 
                   <p
-                    className={`mt-1 text-[11px] ${m.from === "user" ? "text-[#14130F]/60" : "text-white/40"
-                      }`}
+                    className={`mt-1 text-[11px] ${
+                      m.from === "user" ? "text-[#14130F]/60" : "text-white/40"
+                    }`}
                   >
                     {m.time}
                   </p>
@@ -419,13 +491,13 @@ export default function ChatWidget() {
         </section>
       )}
 
-      {!open && showInstallPrompt && !installed && (
+      {showBanner && (
         <aside
+          data-install-ui
           aria-label="Install Swagat app"
           className="fixed bottom-5 right-20 z-50 w-[min(20rem,calc(100vw-6rem))] overflow-hidden rounded-2xl border border-white/10 bg-[#331414] text-white shadow-2xl shadow-black/50 sm:right-28"
         >
           <div className="flex items-start gap-3 p-4">
-            {/* App tile */}
             <Image
               src="/swagat-logo.png"
               alt="Swagat at Rada"
@@ -445,13 +517,14 @@ export default function ChatWidget() {
           </div>
 
           {showInstallHelp && (
-            <div role="note" className="border-t border-white/10 bg-white/[0.04] px-4 py-3">
+            <div
+              role="note"
+              className="border-t border-white/10 bg-white/[0.04] px-4 py-3"
+            >
               <p className="text-xs font-medium text-[#E8A33D]">
                 {installPlatform === "ios"
                   ? "Install on iPhone or iPad"
-                  : installPlatform === "android"
-                    ? "The prompt didn’t open. Install from Chrome instead:"
-                    : "The prompt didn’t open. Install from your browser instead:"}
+                  : "Install from your browser"}
               </p>
               <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-white/75 marker:text-white/40">
                 {installPlatform === "ios" ? (
@@ -468,7 +541,9 @@ export default function ChatWidget() {
                 ) : (
                   <>
                     <li>Click the install icon in the address bar.</li>
-                    <li>Or choose “Install Swagat at Rada” from the browser menu.</li>
+                    <li>
+                      Or choose “Install Swagat at Rada” from the browser menu.
+                    </li>
                   </>
                 )}
               </ol>
@@ -478,7 +553,7 @@ export default function ChatWidget() {
           <div className="flex items-center gap-2 border-t border-white/10 px-4 py-3">
             <button
               type="button"
-              onClick={installApp}
+              onClick={onInstallClick}
               className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-3 text-sm font-semibold text-[#14130F] transition-colors hover:bg-[#F2B658] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
@@ -486,7 +561,7 @@ export default function ChatWidget() {
             </button>
             <button
               type="button"
-              onClick={() => setShowInstallPrompt(false)}
+              onClick={dismissInstall}
               className="h-9 rounded-lg px-3 text-sm text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]"
             >
               Not now

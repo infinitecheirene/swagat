@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
-import { MAX_DISH_QUANTITY, MIN_DISH_QUANTITY } from "@/lib/order-quantity";
+
+const MIN_DISH_QUANTITY = 1
+const MAX_DISH_QUANTITY = 10
 
 export type CartItem = {
   id: string;

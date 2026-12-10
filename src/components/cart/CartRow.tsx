@@ -1,7 +1,9 @@
 import Image from "next/image";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import type { CartItem } from "../cart-provider";
-import { MAX_DISH_QUANTITY, MIN_DISH_QUANTITY } from "@/lib/order-quantity";
+
+const MIN_DISH_QUANTITY = 1
+const MAX_DISH_QUANTITY = 10
 
 export const peso = (amount: number) => `₱${amount.toLocaleString("en-PH")}`;
 

@@ -38,9 +38,10 @@ type ProductRecord = {
   price: number | string;
   discounted_price?: number | string | null;
   image?: string | null;
+  is_spicy?: boolean;
   is_swagat_favorite?: boolean;
   vegan_option?: boolean;
-  spice_level?: "Mild" | "Medium" | "Spicy";
+  spice_level?: "Mild" | "Medium" | "Spicy" | "Customizable";
   allergens?: string | null;
   slug: string;
   meta_title?: string | null;
@@ -90,6 +91,7 @@ function groupProductsByCategory(products: ProductRecord[]): MenuCategory[] {
           ? undefined
           : Number(product.discounted_price),
       image: product.image || undefined,
+      isSpicy: Boolean(product.is_spicy),
       isSwagatFavorite: Boolean(product.is_swagat_favorite),
       veganOption: Boolean(product.vegan_option),
       spiceLevel: product.spice_level,
@@ -150,7 +152,9 @@ function DishModal({ dish, onClose, onAdd }: DishModalProps) {
   const hasDiscount =
     item.discountedPrice !== undefined && item.discountedPrice !== null;
   const isFavorite = Boolean(item.isSwagatFavorite);
-  const spice = item.spiceLevel || details?.spice;
+  const spice = item.isSpicy
+    ? item.spiceLevel || details?.spice || "Mild"
+    : undefined;
   const fullDescription =
     item.fullDescription || details?.story || dish.description;
 
@@ -166,7 +170,7 @@ function DishModal({ dish, onClose, onAdd }: DishModalProps) {
             ? "Available"
             : "Not available",
     },
-    { label: "Spice level", value: spice || "Please ask us" },
+    ...(spice ? [{ label: "Spice level", value: spice }] : []),
   ];
 
   return (
@@ -367,6 +371,12 @@ function SwagatFavoriteDish({
         <p className="mt-5 max-w-md text-sm leading-7 text-[#f3e8d6]/65">
           {item.description}
         </p>
+        {item.isSpicy && (
+          <span className="mt-4 inline-flex w-fit items-center gap-1.5 border border-[#ff9900]/35 px-2.5 py-1 text-xs text-[#ffb84d]">
+            <Flame className="h-3.5 w-3.5" />
+            {item.spiceLevel || "Mild"}
+          </span>
+        )}
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-5 border-t border-white/15 pt-6">
           <p className="text-2xl font-semibold text-[#c7ad78]">
@@ -852,6 +862,12 @@ export default function MenuPage() {
                             <span className="mt-2 line-clamp-2 block text-xs leading-6 text-[#efeee6]/60 sm:text-sm">
                               {item.description}
                             </span>
+                            {item.isSpicy && (
+                              <span className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#ffb84d]">
+                                <Flame className="h-3.5 w-3.5" />
+                                {item.spiceLevel || "Mild"}
+                              </span>
+                            )}
                           </button>
 
                           {/* Add button */}
