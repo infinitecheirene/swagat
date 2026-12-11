@@ -13,7 +13,7 @@ export default function Hero() {
   return (
     <section className="relative w-full overflow-hidden min-h-screen lg:min-h-[94vh]">
       <Image
-        src="/hero-banner.png"
+        src="/banner/hero-banner.png"
         alt="Swagat restaurant interior"
         fill
         priority
@@ -40,7 +40,7 @@ export default function Hero() {
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
           <Link
-            href="/reservation"
+            href="/reservations"
             className="inline-flex h-12 items-center justify-center border border-white/25 px-7 text-[12px] font-medium uppercase tracking-[0.20em] transition-colors hover:border-[#ff9900] hover:text-[#ff9900] sm:text-[14px]"
           >
             Reserve a table

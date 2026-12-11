@@ -17,11 +17,11 @@ import {
   Edit,
   Loader2,
   MapPin,
-  MoreHorizontal,
   Package,
   Phone,
   Mail,
   Search,
+  Trash2,
   Truck,
   User,
   X,
@@ -33,13 +33,15 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useToast } from "@/hooks/use-toast"
 import { getUserFriendlyErrorMessage } from "@/lib/errors"
@@ -264,53 +266,39 @@ function Section({ title, icon: Icon, children }: { title: string; icon: typeof 
   )
 }
 
-function OrderActionsMenu({
+function OrderActions({
   order,
   busy,
-  onStatus,
   onEdit,
+  onDelete,
 }: {
   order: Order
   busy: boolean
-  onStatus: (order: Order, status: OrderStatus) => void
   onEdit: (order: Order) => void
+  onDelete: (order: Order) => void
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={`Actions for order ${order.order_number}`}
-          onClick={(e) => e.stopPropagation()}
-          className="h-8 w-8 text-[#370a06] hover:bg-[#c7ad78]/20"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-        </Button>
-      </DropdownMenuTrigger>
-      {/* stop clicks from bubbling (through the portal) to the clickable row */}
-      <DropdownMenuContent align="end" className={popoverCls} onClick={(e) => e.stopPropagation()}>
-        <DropdownMenuLabel>Update status</DropdownMenuLabel>
-        <DropdownMenuSeparator className="bg-[#c7ad78]/30" />
-        {orderStatuses.map((s) => (
-          <DropdownMenuItem
-            key={s.value}
-            disabled={busy || order.status === s.value}
-            onClick={() => onStatus(order, s.value)}
-            className={itemCls}
-          >
-            <s.icon className="mr-2 h-4 w-4" />
-            Mark as {s.label.toLowerCase()}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator className="bg-[#c7ad78]/30" />
-        <DropdownMenuItem onClick={() => onEdit(order)} className={itemCls}>
-          <Edit className="mr-2 h-4 w-4" />
-          Edit order
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex items-center justify-end gap-2 whitespace-nowrap" onClick={(event) => event.stopPropagation()}>
+      <Button
+        type="button"
+        size="sm"
+        disabled={busy}
+        onClick={() => onEdit(order)}
+        className="h-8 w-8 text-[#370a06] hover:bg-[#c7ad78]/20"
+      >
+        <Edit className="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        disabled={busy}
+        onClick={() => onDelete(order)}
+        className="h-8 w-8 text-red-700 hover:bg-red-50 hover:text-red-700"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </Button>
+      {busy && <Loader2 className="h-4 w-4 animate-spin text-[#9b552d]" aria-label="Updating order" />}
+    </div>
   )
 }
 
@@ -318,14 +306,14 @@ function OrderCard({
   order,
   busy,
   onView,
-  onStatus,
   onEdit,
+  onDelete,
 }: {
   order: Order
   busy: boolean
   onView: (o: Order) => void
-  onStatus: (o: Order, s: OrderStatus) => void
   onEdit: (o: Order) => void
+  onDelete: (o: Order) => void
 }) {
   return (
     <article
@@ -337,7 +325,7 @@ function OrderCard({
           <p className="font-semibold text-[#370a06]">#{order.order_number}</p>
           <p className="truncate text-sm text-[#7a6350]">{order.customer_name}</p>
         </div>
-        <OrderActionsMenu order={order} busy={busy} onStatus={onStatus} onEdit={onEdit} />
+        <OrderActions order={order} busy={busy} onEdit={onEdit} onDelete={onDelete} />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -393,6 +381,8 @@ export default function OrdersAdminPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<Order | null>(null)
   const [updatingId, setUpdatingId] = useState<number | null>(null)
+  const [toDelete, setToDelete] = useState<Order | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
   const [receiptLoadingId, setReceiptLoadingId] = useState<number | null>(null)
   const [receiptLink, setReceiptLink] = useState<{ orderId: number; url: string } | null>(null)
   const receiptUrlRef = useRef<string | null>(null)
@@ -513,6 +503,40 @@ export default function OrdersAdminPage() {
       })
     } finally {
       setUpdatingId(null)
+    }
+  }
+
+  const deleteOrder = async () => {
+    if (!toDelete) return
+    const order = toDelete
+    setDeletingId(order.id)
+
+    try {
+      const token = localStorage.getItem("auth_token")
+      if (!token) throw new Error("Authentication token not found")
+
+      const response = await fetch(`/api/orders/${order.id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Admin-Request": "true",
+        },
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || "Failed to delete order.")
+
+      setOrders((list) => list.filter((item) => item.id !== order.id))
+      setViewing((current) => current?.id === order.id ? null : current)
+      setToDelete(null)
+      toast({ title: "Order deleted", description: `Order #${order.order_number} was permanently deleted.` })
+    } catch (error: unknown) {
+      toast({
+        variant: "destructive",
+        title: "Couldn’t delete order",
+        description: getUserFriendlyErrorMessage(error, "There was an error deleting the order."),
+      })
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -717,7 +741,7 @@ export default function OrdersAdminPage() {
           {/* Mobile & tablet: cards */}
           <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
             {pageRows.map((o) => (
-              <OrderCard key={o.id} order={o} busy={updatingId === o.id} onView={setViewing} onStatus={updateStatus} onEdit={editOrder} />
+              <OrderCard key={o.id} order={o} busy={updatingId === o.id || deletingId === o.id} onView={setViewing} onEdit={editOrder} onDelete={setToDelete} />
             ))}
           </div>
 
@@ -732,8 +756,8 @@ export default function OrdersAdminPage() {
                   <th scope="col" className="px-4 py-3 text-left font-medium text-[#370a06]">Payment</th>
                   <SortHeader label="Total" sortKey="total_amount" sort={sort} onSort={toggleSort} />
                   <SortHeader label="Placed" sortKey="created_at" sort={sort} onSort={toggleSort} className="hidden xl:table-cell" />
-                  <th scope="col" className="w-14 px-4 py-3">
-                    <span className="sr-only">Actions</span>
+                  <th scope="col" className="w-36 px-4 py-3 text-right font-medium text-[#370a06]">
+                    Actions
                   </th>
                 </tr>
               </thead>
@@ -769,7 +793,7 @@ export default function OrdersAdminPage() {
                     <td className="hidden whitespace-nowrap px-4 py-3 text-[#7a6350] xl:table-cell">{formatDate(o.created_at)}</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end">
-                        <OrderActionsMenu order={o} busy={updatingId === o.id} onStatus={updateStatus} onEdit={editOrder} />
+                        <OrderActions order={o} busy={updatingId === o.id || deletingId === o.id} onEdit={editOrder} onDelete={setToDelete} />
                       </div>
                     </td>
                   </tr>
@@ -966,6 +990,33 @@ export default function OrdersAdminPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      <AlertDialog open={!!toDelete} onOpenChange={(open) => !open && deletingId === null && setToDelete(null)}>
+        <AlertDialogContent className="border-[#c7ad78]/40 bg-[#fffdf8] text-[#370a06]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this order?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toDelete && `Order #${toDelete.order_number} and its items will be permanently deleted. This can’t be undone.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingId !== null} className={cn("border-[#c7ad78]/50 text-[#370a06] hover:bg-[#c7ad78]/15")}>
+              Keep order
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deletingId !== null}
+              onClick={(event) => {
+                event.preventDefault()
+                void deleteOrder()
+              }}
+              className="bg-red-700 text-white hover:bg-red-800"
+            >
+              {deletingId !== null && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {deletingId !== null ? "Deleting…" : "Delete order"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

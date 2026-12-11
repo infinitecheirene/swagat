@@ -20,6 +20,9 @@ import { cn } from "@/lib/utils"
 
 /* ============================== types & config ============================== */
 
+const MIN_DISH_QUANTITY = 1
+const MAX_DISH_QUANTITY = 10
+
 interface OrderItem {
   id: number
   name: string
@@ -309,7 +312,7 @@ export default function EditOrderPage() {
   }
 
   const updateItemQuantity = (itemIndex: number, newQuantity: number) => {
-    if (!order || newQuantity < 1) return
+    if (!order || newQuantity < MIN_DISH_QUANTITY || newQuantity > MAX_DISH_QUANTITY) return
     const updatedItems = [...order.items]
     updatedItems[itemIndex] = { ...updatedItems[itemIndex], quantity: newQuantity }
     setOrder({ ...order, items: updatedItems, ...getOrderTotals(updatedItems, order.delivery_fee) })
@@ -490,7 +493,8 @@ export default function EditOrderPage() {
                       value={item.quantity}
                       onChange={(e) => updateItemQuantity(index, Number.parseInt(e.target.value) || 0)}
                       className={cn(inputCls, "h-9 w-14 text-center tabular-nums")}
-                      min="1"
+                      min={MIN_DISH_QUANTITY}
+                      max={MAX_DISH_QUANTITY}
                       aria-label="Quantity"
                     />
                     <Button
@@ -498,6 +502,7 @@ export default function EditOrderPage() {
                       variant="outline"
                       size="icon"
                       onClick={() => updateItemQuantity(index, item.quantity + 1)}
+                      disabled={item.quantity >= MAX_DISH_QUANTITY}
                       aria-label="Increase quantity"
                       className={cn("h-9 w-9", outlineBtn)}
                     >

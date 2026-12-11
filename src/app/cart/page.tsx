@@ -11,7 +11,6 @@ import CartRow from "../../components/cart/CartRow";
 import CartStub, { StubRow } from "../../components/cart/CartStub";
 
 const MIN_DISH_QUANTITY = 1
-const MAX_DISH_QUANTITY = 10
 
 type DeliveryOption = "delivery" | "pickup";
 type PaymentMethod = "card" | "qrph" | "bank_transfer";
@@ -119,8 +118,8 @@ function firstApiError(data: { message?: string; errors?: Record<string, string[
 
 export default function CartPage() {
   const { items, itemCount, subtotal, updateQuantity, removeItem, clearCart } = useCart();
-  const [deliveryOption, setDeliveryOption] = useState<DeliveryOption>("delivery");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
+  const [deliveryOption, setDeliveryOption] = useState<DeliveryOption | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [paymentReferenceNumber, setPaymentReferenceNumber] = useState("");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const receiptInputRef = useRef<HTMLInputElement>(null);
@@ -161,6 +160,13 @@ export default function CartPage() {
   }, []);
 
   useEffect(() => {
+    if (!deliveryOption) {
+      setQuote(null);
+      setQuoteError(null);
+      setQuoteLoading(false);
+      return;
+    }
+
     if (items.length === 0) {
       setQuote(null);
       setQuoteError(null);
@@ -250,8 +256,48 @@ export default function CartPage() {
   const placeOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!paymentReferenceNumber.trim() || !receiptFile) {
-      toast.error("Enter your payment reference number and attach the receipt.");
+    if (!deliveryOption) {
+      toast.error("Select delivery or pick-up.");
+      return;
+    }
+
+    if (!details.name.trim() || details.name.trim().length < 2) {
+      toast.error("Enter the customer's full name.");
+      return;
+    }
+
+    if (!details.email.trim()) {
+      toast.error("Enter an email address.");
+      return;
+    }
+
+    if (!details.phone.trim()) {
+      toast.error("Enter a phone number.");
+      return;
+    }
+
+    if (deliveryOption === "delivery" && !details.address.trim()) {
+      toast.error("Enter the delivery address.");
+      return;
+    }
+
+    if (deliveryOption === "delivery" && !details.city.trim()) {
+      toast.error("Enter the city.");
+      return;
+    }
+
+    if (!paymentMethod) {
+      toast.error("Select a payment method.");
+      return;
+    }
+
+    if (!paymentReferenceNumber.trim()) {
+      toast.error("Enter the payment reference number.");
+      return;
+    }
+
+    if (!receiptFile) {
+      toast.error("Attach the payment receipt.");
       return;
     }
 
@@ -345,7 +391,7 @@ export default function CartPage() {
 
   return (
     <main className="pt-[100px]">
-      <section className="mx-auto max-w-[1500px] px-5 py-14 md:px-10 md:py-20">
+      <section className={`mx-auto max-w-[1500px] px-5 py-14 md:px-10 md:py-20 ${items.length > 0 ? "pb-36 lg:pb-20" : ""}`}>
         <header className="flex flex-wrap items-end justify-between gap-6">
           <div>
             <h1 className="font-display text-[clamp(2.75rem,5.4vw,5rem)] font-semibold leading-[0.98]">
@@ -389,8 +435,11 @@ export default function CartPage() {
               </section>
 
               <section className="border border-white/15 p-5 md:p-8">
-                <h2 className="font-display text-2xl">Delivery or pick-up</h2>
+                <h2 className="font-display text-2xl">Delivery or pick-up *</h2>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  {!deliveryOption && (
+                    <p className="text-sm text-[#ff9900] sm:col-span-2">Please select how you want to receive this order.</p>
+                  )}
                   {(["delivery", "pickup"] as const).map((option) => (
                     <button
                       key={option}
@@ -405,12 +454,14 @@ export default function CartPage() {
                   ))}
                 </div>
 
-                <h2 className="mt-8 font-display text-2xl">Contact and {deliveryOption === "delivery" ? "delivery" : "pick-up"} details</h2>
+                <h2 className="mt-8 font-display text-2xl">
+                  Contact and {deliveryOption === "delivery" ? "delivery" : deliveryOption === "pickup" ? "pick-up" : "fulfillment"} details
+                </h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  <label className="text-sm text-white/75">Full name
+                  <label className="text-sm text-white/75">Full name *
                     <input className={fieldClass} autoComplete="name" required maxLength={100} value={details.name} onChange={(event) => updateDetails("name", event.target.value)} />
                   </label>
-                  <label className="text-sm text-white/75">Email
+                  <label className="text-sm text-white/75">Email *
                     <input className={fieldClass} type="email" autoComplete="email" required maxLength={254} value={details.email} onChange={(event) => updateDetails("email", event.target.value)} />
                   </label>
                   <label className="text-sm text-white/75">Phone
@@ -418,10 +469,10 @@ export default function CartPage() {
                   </label>
                   {deliveryOption === "delivery" && (
                     <>
-                      <label className="text-sm text-white/75 sm:col-span-2">Delivery address
+                      <label className="text-sm text-white/75 sm:col-span-2">Delivery address *
                         <input className={fieldClass} autoComplete="street-address" required maxLength={255} value={details.address} onChange={(event) => updateDetails("address", event.target.value)} />
                       </label>
-                      <label className="text-sm text-white/75">City
+                      <label className="text-sm text-white/75">City *
                         <input className={fieldClass} autoComplete="address-level2" required maxLength={100} value={details.city} onChange={(event) => updateDetails("city", event.target.value)} />
                       </label>
                       <label className="text-sm text-white/75">ZIP code (optional)
@@ -434,8 +485,11 @@ export default function CartPage() {
                   </label>
                 </div>
 
-                <h2 className="mt-8 font-display text-2xl">Payment method</h2>
+                <h2 className="mt-8 font-display text-2xl">Payment method *</h2>
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  {!paymentMethod && (
+                    <p className="text-sm text-[#ff9900] sm:col-span-3">Please select a payment method.</p>
+                  )}
                   {paymentOptions.map((option) => (
                     <button
                       key={option.value}
@@ -495,8 +549,9 @@ export default function CartPage() {
 
             <CartStub
               title="Order summary"
+              className="lg:sticky lg:top-24 lg:self-start"
               action={
-                <>
+                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#0d0d0b]/95 px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
                   <button
                     type="submit"
                     disabled={submitting || quoteLoading || !quote}
@@ -507,7 +562,7 @@ export default function CartPage() {
                   <p className="mt-3 text-center text-xs leading-5 text-white/40">
                     Payment remains pending until the restaurant confirms it. Delivery fees are set by staff.
                   </p>
-                </>
+                </div>
               }
             >
               {quoteLoading ? (
@@ -526,7 +581,10 @@ export default function CartPage() {
                   {quote.discount_amount > 0 && <StubRow label="Discount" value={`−${currency(quote.discount_amount)}`} />}
                   <StubRow label="VAT (12%)" value={currency(quote.vat_amount)} />
                   <StubRow label="Service charge (10%)" value={currency(quote.service_charge)} />
-                  <StubRow label="Delivery fee" value={deliveryOption === "delivery" ? "Set by staff" : currency(quote.delivery_fee)} />
+                  <StubRow
+                    label="Delivery fee"
+                    value={deliveryOption === "delivery" ? "Set by staff" : deliveryOption === "pickup" ? currency(quote.delivery_fee) : "Select fulfillment"}
+                  />
                   <StubRow label="Estimated time" value={`${quote.estimated_delivery_minutes} min`} />
                   <StubRow label={deliveryOption === "delivery" ? "Current total*" : "Total"} value={currency(quote.total_amount)} large />
                   {quote.delivery_fee_pending && <p className="pt-2 text-xs leading-5 text-white/45">* Delivery fee is set by staff and may be added before fulfillment. The total will be updated before payment is confirmed.</p>}

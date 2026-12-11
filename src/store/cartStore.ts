@@ -50,7 +50,9 @@ export const useCartStore = create<CartStore>()(
         if (existingItem) {
           set({
             items: items.map((cartItem) =>
-              cartItem.id === item.id ? { ...cartItem, quantity: cartItem.quantity + 1 } : cartItem,
+              cartItem.id === item.id
+                ? { ...cartItem, quantity: Math.min(MAX_DISH_QUANTITY, cartItem.quantity + 1) }
+                : cartItem,
             ),
           })
         } else {
@@ -72,9 +74,8 @@ export const useCartStore = create<CartStore>()(
           return
         }
         const currentQuantity = get().items.find((item) => item.id === itemId)?.quantity
-        if (quantity < MIN_DISH_QUANTITY && currentQuantity !== undefined && quantity < currentQuantity) {
-          return
-        }
+        if (quantity > MAX_DISH_QUANTITY) return
+        if (quantity < MIN_DISH_QUANTITY && currentQuantity !== undefined && quantity < currentQuantity) return
 
         set({
           items: get().items.map((item) => (item.id === itemId ? { ...item, quantity } : item)),

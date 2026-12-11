@@ -26,10 +26,10 @@ interface ExtendedCheckoutInfo extends Omit<CheckoutInfo, "paymentMethod"> {
 interface Address {
   id: number
   street: string
-  city: string
-  state: string
-  postal_code: string
-  country: string
+  city: string | null
+  state: string | null
+  postal_code: string | null
+  country: string | null
   is_default: boolean
 }
 
@@ -103,8 +103,8 @@ const Checkout = () => {
                   email: parsedUserData.email || "",
                   phone: parsedUserData.phone || "",
                   address: defaultAddress.street,
-                  city: defaultAddress.city,
-                  zipCode: defaultAddress.postal_code,
+                  city: defaultAddress.city || "",
+                  zipCode: defaultAddress.postal_code || "",
                 }))
 
                 toast({
@@ -230,6 +230,16 @@ const Checkout = () => {
       toast({
         title: "Minimum quantity required",
         description: `Order at least ${MIN_DISH_QUANTITY} of ${belowMinimum.name}.`,
+        variant: "destructive",
+      })
+      return
+    }
+
+    const aboveMaximum = items.find((item) => item.quantity > MAX_DISH_QUANTITY)
+    if (aboveMaximum) {
+      toast({
+        title: "Maximum quantity exceeded",
+        description: `A maximum of ${MAX_DISH_QUANTITY} of ${aboveMaximum.name} can be ordered per dish.`,
         variant: "destructive",
       })
       return

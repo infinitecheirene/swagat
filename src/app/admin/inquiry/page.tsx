@@ -205,27 +205,6 @@ export default function AdminInquiryPage() {
 
     return (
         <div className="mx-auto w-full max-w-7xl space-y-6 text-[#370a06]">
-            <header className="flex flex-col gap-5 border-b border-[#c7ad78]/35 pb-6 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 items-center gap-4">
-                    <div className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#c7ad78]/40 bg-[#fffdf8] text-[#704d1a] sm:flex">
-                        <Inbox className="h-6 w-6" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                        <h2 className="mt-1 font-display text-3xl font-medium sm:text-4xl">Contact inbox</h2>
-                        <p className="mt-1 text-sm text-[#6b5b4b]">Read and manage messages sent through the Swagat contact form.</p>
-                    </div>
-                </div>
-                <Button
-                    variant="outline"
-                    onClick={() => void loadInquiries()}
-                    disabled={loading}
-                    className="w-full shrink-0 border-[#c7ad78]/60 bg-[#fffdf8] text-[#370a06] hover:bg-[#f7f2e8] sm:w-auto"
-                >
-                    {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-                    Refresh
-                </Button>
-            </header>
-
             <section
                 className="flex flex-col gap-4 rounded-xl border border-[#c7ad78]/35 bg-[#fffdf8] p-4 sm:flex-row sm:items-center sm:justify-between"
                 aria-label="Inquiry filters"
@@ -248,10 +227,15 @@ export default function AdminInquiryPage() {
                         </button>
                     ))}
                 </div>
-                <p className="shrink-0 text-sm text-[#6b5b4b]" aria-live="polite">
-                    <span className="font-semibold text-[#370a06]">{total}</span> {total === 1 ? "inquiry" : "inquiries"}
-                    {filter !== "all" && <span> · {filters.find((item) => item.value === filter)?.label}</span>}
-                </p>
+                <Button
+                    variant="outline"
+                    onClick={() => void loadInquiries()}
+                    disabled={loading}
+                    className="w-full shrink-0 border-[#c7ad78]/60 bg-[#fffdf8] text-[#370a06] hover:bg-[#f7f2e8] sm:w-auto"
+                >
+                    {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+                    Refresh
+                </Button>
             </section>
 
             <section aria-label="Inquiry list" aria-busy={loading}>

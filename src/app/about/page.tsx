@@ -13,35 +13,6 @@ import {
   Utensils,
 } from "lucide-react";
 
-/*
-  Palette
-  oxblood  #240a08  page
-  clay     #331412  raised sections
-  saffron  #E8A33D  accent + visit band
-  parchment #F4E6D0 text
-*/
-
-const slides = [
-  {
-    src: "/hero-banner.png",
-    alt: "The Swagat dining room",
-  },
-  {
-    src: "/kitchen.png",
-    alt: "Spices and dishes from the Swagat kitchen",
-  },
-  {
-    src: "/biryani.png",
-    alt: "Biryani sealed and cooked over dum",
-  },
-  {
-    src: "/tikka.png",
-    alt: "Tikka charred in the tandoor",
-  },
-];
-
-const INTERVAL = 5000;
-
 const pillars = [
   {
     icon: Flame,
@@ -79,24 +50,12 @@ export default function AboutPage() {
   const [reduceMotion, setReduceMotion] = useState(false);
   const touchStart = useRef<number | null>(null);
 
-  const go = useCallback(
-    (next: number) => setIndex((next + slides.length) % slides.length),
-    [],
-  );
-
   // Respect reduced-motion: no autoplay
   useEffect(() => {
     setReduceMotion(
       window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     );
   }, []);
-
-  // Automatic slideshow: advances on its own, pauses while hovered
-  useEffect(() => {
-    if (reduceMotion || hovered) return;
-    const timer = setTimeout(() => go(index + 1), INTERVAL);
-    return () => clearTimeout(timer);
-  }, [index, hovered, reduceMotion, go]);
 
   return (
     <main className="bg-[#240a08] pt-8 text-[#F4E6D0]">
@@ -123,7 +82,7 @@ export default function AboutPage() {
               <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </Link>
             <Link
-              href="/reservation"
+              href="/reservations"
               className="inline-flex h-12 items-center rounded-full border border-[#F4E6D0]/35 px-7 text-sm font-semibold transition-colors hover:border-[#E8A33D] hover:text-[#E8A33D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]"
             >
               Book a table
@@ -136,15 +95,6 @@ export default function AboutPage() {
           className="md:col-span-5"
           aria-roledescription="carousel"
           aria-label="Swagat at Rada gallery"
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-          onTouchStart={(e) => (touchStart.current = e.touches[0].clientX)}
-          onTouchEnd={(e) => {
-            if (touchStart.current === null) return;
-            const diff = e.changedTouches[0].clientX - touchStart.current;
-            if (Math.abs(diff) > 50) go(index + (diff < 0 ? 1 : -1));
-            touchStart.current = null;
-          }}
         >
           <div className="relative mx-auto w-full max-w-md">
             <div
@@ -152,27 +102,13 @@ export default function AboutPage() {
               className="pointer-events-none absolute -inset-3 rounded-t-[999px] border border-[#E8A33D]/50"
             />
             <div className="relative aspect-[4/5] overflow-hidden rounded-t-[999px] bg-[#331412]">
-              {slides.map((slide, i) => (
-                <div
-                  key={slide.src}
-                  role="group"
-                  aria-roledescription="slide"
-                  aria-label={`${i + 1} of ${slides.length}`}
-                  aria-hidden={i !== index}
-                  className={`absolute inset-0 transition-opacity duration-1000 ease-in-out motion-reduce:transition-none ${
-                    i === index ? "opacity-100" : "opacity-0"
-                  }`}
-                >
                   <Image
-                    src={slide.src}
-                    alt={slide.alt}
+                    src="/banner/hero-banner.png"
+                    alt="The Swagat dining room"
                     fill
-                    priority={i === 0}
                     className="object-cover object-center"
                     sizes="(max-width: 768px) 90vw, 28rem"
                   />
-                </div>
-              ))}
             </div>
           </div>
         </div>
@@ -184,7 +120,7 @@ export default function AboutPage() {
       >
         <div className="fixed inset-0 -z-10" aria-hidden>
           <Image
-            src="/banner.jpg"
+            src="/banner/banner-3.webp"
             alt=""
             fill
             className="object-cover object-center"

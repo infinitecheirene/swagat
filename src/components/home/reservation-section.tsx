@@ -11,7 +11,7 @@ export default function ReservationSection() {
           <div className="md:col-span-7">
             <div className="relative overflow-hidden">
               <Image
-                src="/banner-2.jpg"
+                src="/banner/banner.webp"
                 alt="Swagat dining room"
                 width={1200}
                 height={900}

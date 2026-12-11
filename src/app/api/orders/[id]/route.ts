@@ -120,3 +120,38 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
 export async function PUT(request: NextRequest, context: RouteContext) {
   return PATCH(request, context)
 }
+
+export async function DELETE(request: NextRequest, { params }: RouteContext) {
+  const authorization = request.headers.get("Authorization")
+  if (!authorization) return authorizationError()
+
+  try {
+    const { id: identifier } = await params
+    const orderId = await getOrderIdentifier(identifier, authorization)
+    if (orderId instanceof NextResponse) return orderId
+
+    const response = await fetch(getOrderApiUrl(`orders/${encodeURIComponent(orderId)}`), {
+      method: "DELETE",
+      headers: {
+        Authorization: authorization,
+        Accept: "application/json",
+      },
+    })
+    const data: unknown = await response.json().catch(() => null)
+
+    if (!response.ok) {
+      return NextResponse.json(
+        { success: false, message: getOrderErrorMessage(data, "Failed to delete order") },
+        { status: response.status },
+      )
+    }
+
+    return NextResponse.json(data, { status: response.status })
+  } catch (error) {
+    console.error("Error deleting order:", error)
+    return NextResponse.json(
+      { success: false, message: "Unable to connect to the order service." },
+      { status: 503 },
+    )
+  }
+}

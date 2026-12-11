@@ -787,10 +787,6 @@ export default function ReservationsAdmin() {
             Add a reservation for this day
           </Button>
         )}
-
-        <p className="mt-5 border-t border-[#c7ad78]/25 pt-4 text-xs leading-5 text-[#7a6350]">
-          Open daily, 11 AM to 11 PM. Happy hour, 3 PM to 7 PM.
-        </p>
       </aside>
     </div>
   )

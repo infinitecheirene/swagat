@@ -52,10 +52,20 @@ export async function POST(request: NextRequest) {
       Accept: "application/json",
     }
 
-    const body = contentType.includes("multipart/form-data")
-      ? await request.formData()
-      : await request.text()
-    if (contentType) headers["Content-Type"] = contentType
+    let body: FormData | string
+    if (contentType.includes("multipart/form-data")) {
+      const incoming = await request.formData()
+      const outgoing = new FormData()
+
+      incoming.forEach((value, key) => {
+        outgoing.append(key, value)
+      })
+
+      body = outgoing
+    } else {
+      body = await request.text()
+      if (contentType) headers["Content-Type"] = contentType
+    }
 
     const response = await fetch(getOrderApiUrl("orders"), {
       method: "POST",

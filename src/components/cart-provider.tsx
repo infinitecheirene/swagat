@@ -35,7 +35,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const saved = window.localStorage.getItem("swagat-cart");
       if (saved) {
         try {
-          setItems(JSON.parse(saved));
+          const savedItems = JSON.parse(saved) as CartItem[];
+          setItems(savedItems
+            .filter((item) => item.quantity > 0)
+            .map((item) => ({
+              ...item,
+              quantity: Math.min(MAX_DISH_QUANTITY, Math.max(MIN_DISH_QUANTITY, item.quantity)),
+            })));
         } catch {
           window.localStorage.removeItem("swagat-cart");
         }

@@ -62,7 +62,7 @@ export default function Navbar() {
     : [
         { label: "Reservations", href: "/reservation-history", icon: CalendarDays },
         { label: "My orders", href: "/orders", icon: ShoppingBag },
-        { label: "Settings", href: "/profile", icon: Settings },
+        { label: "Profile", href: "/profile", icon: Settings },
       ];
 
   const isActive = (href: string) =>
@@ -270,7 +270,7 @@ export default function Navbar() {
 
           <div className="mt-5 grid gap-3">
             <Link
-              href="/reservation"
+              href="/reservations"
               onClick={() => setOpen(false)}
               className="flex h-12 items-center justify-center bg-[#ff9900] text-xs font-medium uppercase tracking-[0.2em] text-[#0d0d0b]"
             >

@@ -18,6 +18,14 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## Laravel API
+
+The contact form submits to the Next.js `/api/inquiries` route, which proxies submissions to Laravel. The admin inquiry page uses the same proxy for listing, filtering, updating, and deleting inquiries; those admin operations require an admin bearer token.
+
+Set `LARAVEL_API_URL` in the frontend server environment to the Laravel API origin (for example, `http://localhost:8000` for local development). The proxy also accepts `NEXT_PUBLIC_API_URL` as a fallback. In hosted environments, do not use `localhost` unless Laravel runs in the same network namespace as the Next.js server.
+
+Apply the Laravel inquiry table migration when deploying the backend with `php artisan migrate --force`.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

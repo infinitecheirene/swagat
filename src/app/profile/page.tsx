@@ -24,10 +24,10 @@ import {
 interface Address {
   id: number
   street: string
-  city: string
-  state: string
-  postal_code: string
-  country: string
+  city: string | null
+  state: string | null
+  postal_code: string | null
+  country: string | null
   is_default: boolean
 }
 
@@ -60,6 +60,9 @@ function AddressCard({
   onEdit: (a: Address) => void
   onDelete: (id: number) => void
 }) {
+  const locality = [address.city, address.state].filter(Boolean).join(", ")
+  const postalCountry = [address.postal_code, address.country].filter(Boolean).join(", ")
+
   return (
     <li
       className={cn(
@@ -76,12 +79,8 @@ function AddressCard({
 
       <address className="not-italic">
         <p className="break-words font-display text-lg font-medium leading-snug text-[#f1e9db]">{address.street}</p>
-        <p className="mt-1 text-sm text-white/65">
-          {address.city}, {address.state}
-        </p>
-        <p className="text-sm text-white/50">
-          {address.postal_code}, {address.country}
-        </p>
+        {locality && <p className="mt-1 text-sm text-white/65">{locality}</p>}
+        {postalCountry && <p className="text-sm text-white/50">{postalCountry}</p>}
       </address>
 
       <div className="mt-5 flex flex-wrap items-center gap-1 border-t border-white/10 pt-3">
@@ -212,10 +211,10 @@ export default function ProfilePage() {
     setEditingId(address.id)
     setEditingData({
       street: address.street,
-      city: address.city,
-      state: address.state,
-      postal_code: address.postal_code,
-      country: address.country,
+      city: address.city ?? "",
+      state: address.state ?? "",
+      postal_code: address.postal_code ?? "",
+      country: address.country ?? "",
     })
     setIsModalOpen(true)
   }

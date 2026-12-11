@@ -277,39 +277,23 @@ export default function TestimonialsAdmin() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
-      <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#9b552d]">Guest experience</p>
-          <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-[#370a06] sm:text-4xl">
-            Guest testimonials
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66574c]">
-            Review guest feedback and decide which testimonials are ready to be published.
-          </p>
-        </div>
-        <Button
-          type="button"
-          onClick={() => (isAdding ? resetForm() : setIsAdding(true))}
-          className="h-11 shrink-0 bg-[#370a06] px-5 text-white hover:bg-[#54170f]"
-        >
-          <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-          {isAdding ? "Close form" : "Add testimonial"}
-        </Button>
-      </header>
-
-      <section aria-label="Testimonial summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {summaryCards.map(({ label, value, icon: Icon, color }) => (
-          <Card key={label} className="border-[#c7ad78]/30 bg-[#fffdf8] shadow-sm">
-            <CardContent className="flex items-center gap-3 p-4 sm:gap-4 sm:p-5">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f7f2e8] ${color}`}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-2xl font-semibold leading-none text-[#2c211c]">{value}</p>
-                <p className="mt-1.5 truncate text-xs font-medium text-[#74675c] sm:text-sm">{label}</p>
-              </div>
-            </CardContent>
-          </Card>
+      <section
+        aria-label="Testimonial summary"
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#c7ad78]/30 bg-[#c7ad78]/30 xl:grid-cols-4"
+      >
+        {summaryCards.map(({ label, value, icon: Icon, color }, index) => (
+          <div
+            key={label}
+            className={`flex items-center gap-3 p-4 sm:gap-4 sm:p-5 ${index === 0 ? "bg-[#370a06] text-[#f3e8d6]" : "bg-[#fffdf8]"}`}
+          >
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${index === 0 ? "bg-white/10 text-[#f2d69b]" : `bg-[#f7f2e8] ${color}`}`}>
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className={`text-2xl font-semibold leading-none tabular-nums ${index === 0 ? "text-[#f2d69b]" : "text-[#370a06]"}`}>{value}</p>
+              <p className={`mt-1.5 truncate text-sm ${index === 0 ? "text-[#e9dfd0]/75" : "text-[#7a6350]"}`}>{label}</p>
+            </div>
+          </div>
         ))}
       </section>
 
@@ -446,13 +430,23 @@ export default function TestimonialsAdmin() {
         </Card>
       )}
 
-      <section aria-labelledby="testimonial-list-title" className="overflow-hidden rounded-xl border border-[#c7ad78]/35 bg-[#fffdf8] shadow-sm">
-        <div className="flex flex-col gap-4 border-b border-[#c7ad78]/25 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 id="testimonial-list-title" className="font-serif text-xl font-semibold text-[#370a06]">
-              Guest feedback
-            </h2>
-            <p className="mt-1 text-sm text-[#74675c]">Search reviews and manage their publishing status.</p>
+      <section aria-labelledby="testimonial-list-title" className="space-y-4 rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] p-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:flex-1">
+            <div>
+              <h2 id="testimonial-list-title" className="font-serif text-xl font-semibold text-[#370a06]">
+                Guest feedback
+              </h2>
+              <p className="mt-1 text-sm text-[#7a6350]">Review submissions and manage what appears on the website.</p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => (isAdding ? resetForm() : setIsAdding(true))}
+              className="shrink-0 bg-[#370a06] text-[#fffdf8] hover:bg-[#54170f]"
+            >
+              <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              {isAdding ? "Close form" : "Add testimonial"}
+            </Button>
           </div>
           <div className="relative w-full lg:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a7b6e]" aria-hidden="true" />
@@ -464,31 +458,32 @@ export default function TestimonialsAdmin() {
                 setSearchTerm(event.target.value)
                 setCurrentPage(1)
               }}
-              className="h-11 border-[#d7c9b4] bg-white pl-9 focus-visible:ring-[#9b552d]"
+              className="border-[#c7ad78]/50 bg-[#fffdf8] pl-9 text-[#370a06] placeholder:text-[#9b8068] focus-visible:ring-[#9b552d]"
             />
           </div>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto border-b border-[#c7ad78]/20 px-4 py-3 sm:px-6">
+        <div role="tablist" aria-label="Filter by testimonial status" className="-mx-1 flex w-max max-w-full gap-2 overflow-x-auto px-1 pb-1">
           {filterOptions.map((option) => {
             const active = statusFilter === option.value
             return (
               <button
                 key={option.value}
                 type="button"
-                aria-pressed={active}
+                role="tab"
+                aria-selected={active}
                 onClick={() => {
                   setStatusFilter(option.value)
                   setCurrentPage(1)
                 }}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b552d] ${
+                className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9b552d] ${
                   active
-                    ? "border-[#370a06] bg-[#370a06] font-semibold text-white"
-                    : "border-[#d7c9b4] bg-white text-[#66574c] hover:bg-[#f7f2e8]"
+                    ? "border-[#370a06] bg-[#370a06] text-[#fffdf8]"
+                    : "border-[#c7ad78]/50 text-[#370a06] hover:bg-[#c7ad78]/15"
                 }`}
               >
                 {option.label}
-                <span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${active ? "bg-white/15" : "bg-[#f1e9db]"}`}>
+                <span className={`text-xs tabular-nums ${active ? "text-[#f2d69b]" : "text-[#9b8068]"}`}>
                   {option.count}
                 </span>
               </button>
@@ -496,7 +491,7 @@ export default function TestimonialsAdmin() {
           })}
         </div>
 
-        <div className="p-4 sm:p-6">
+        <div className="border-t border-[#c7ad78]/25 pt-4">
           {loading ? (
             <div className="grid gap-4 md:grid-cols-2" aria-busy="true" aria-label="Loading testimonials">
               {[0, 1, 2, 3].map((item) => (
@@ -559,11 +554,12 @@ export default function TestimonialsAdmin() {
               ) : null}
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
               {paginatedTestimonials.map((testimonial) => (
                 <article
                   key={testimonial.id}
-                  className="flex min-w-0 flex-col rounded-xl border border-[#c7ad78]/30 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
+                  className="flex min-w-0 flex-col rounded-xl border border-[#c7ad78]/30 bg-[#fffdf8] p-4 transition-colors hover:bg-[#fdfaf4] sm:p-5"
                 >
                   <div className="flex items-start gap-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f1e9db] font-serif text-lg font-semibold text-[#54170f]">
@@ -626,11 +622,83 @@ export default function TestimonialsAdmin() {
                 </article>
               ))}
             </div>
+            <div className="hidden overflow-x-auto rounded-lg border border-[#c7ad78]/30 lg:block">
+              <table className="w-full min-w-[900px] text-sm">
+                <thead className="border-b border-[#c7ad78]/30 bg-[#f7f2e8]">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 text-left font-medium text-[#370a06]">Guest</th>
+                    <th scope="col" className="px-4 py-3 text-left font-medium text-[#370a06]">Rating</th>
+                    <th scope="col" className="px-4 py-3 text-left font-medium text-[#370a06]">Review</th>
+                    <th scope="col" className="px-4 py-3 text-left font-medium text-[#370a06]">Status</th>
+                    <th scope="col" className="px-4 py-3 text-left font-medium text-[#370a06]">Submitted</th>
+                    <th scope="col" className="w-36 px-4 py-3 text-right font-medium text-[#370a06]">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#c7ad78]/25">
+                  {paginatedTestimonials.map((testimonial) => (
+                    <tr key={testimonial.id} className="transition-colors hover:bg-[#f7f2e8]/70">
+                      <td className="max-w-[13rem] px-4 py-3">
+                        <p className="truncate font-medium text-[#370a06]">{testimonial.client_name}</p>
+                        <p className="truncate text-xs text-[#7a6350]">{testimonial.client_email}</p>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span className="inline-flex items-center gap-1 font-medium text-[#7a6350]" aria-label={`${testimonial.rating} out of 5 stars`}>
+                          <Star className="h-4 w-4 fill-[#d9982e] text-[#d9982e]" aria-hidden="true" />
+                          {testimonial.rating}/5
+                        </span>
+                      </td>
+                      <td className="max-w-[24rem] px-4 py-3 text-[#4f4036]">
+                        <p className="line-clamp-2 whitespace-pre-wrap break-words leading-5" title={testimonial.message}>
+                          {testimonial.message}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${statusStyles[testimonial.status]}`}>
+                          {statusLabels[testimonial.status]}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-[#7a6350]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays className="h-3.5 w-3.5 text-[#9b8068]" aria-hidden="true" />
+                          {formatCreatedAt(testimonial.created_at)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEdit(testimonial)}
+                            aria-label={`Edit testimonial from ${testimonial.client_name}`}
+                            className="border-[#c7ad78]/50 text-[#370a06] hover:bg-[#c7ad78]/15"
+                          >
+                            <Edit2 className="mr-1 h-4 w-4" aria-hidden="true" />
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={() => void handleDelete(testimonial.id)}
+                            aria-label={`Delete testimonial from ${testimonial.client_name}`}
+                            className="h-9 w-9 border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            </>
           )}
         </div>
 
         {!loading && !loadError && filteredTestimonials.length > 0 && (
-          <div className="flex flex-col gap-3 border-t border-[#c7ad78]/25 bg-[#fdfaf4] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex flex-col gap-3 border-t border-[#c7ad78]/25 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-[#74675c]">
               Showing {startIdx + 1}–{Math.min(endIdx, filteredTestimonials.length)} of {filteredTestimonials.length}
             </p>

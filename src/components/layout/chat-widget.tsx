@@ -7,7 +7,7 @@ import { Download } from "lucide-react";
 const ROUTES = {
   order: "/menu",
   menu: "/menu",
-  book: "/reservation",
+  book: "/reservations",
 };
 
 const INFO = {

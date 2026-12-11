@@ -38,13 +38,15 @@ export default function CartStub({
   title,
   action,
   children,
+  className = "",
 }: {
   title: string;
   action: ReactNode;
   children: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="relative flex flex-col justify-between gap-8 border-t border-dashed border-white/25 bg-white/[0.025] p-6 lg:border-l lg:border-t-0 lg:p-8">
+    <div className={`relative flex flex-col justify-between gap-8 border-t border-dashed border-white/25 bg-white/[0.025] p-6 lg:border-l lg:border-t-0 lg:p-8 ${className}`}>
       {/* ticket notches, desktop only (match your page background colour) */}
       <span className="absolute -left-3 -top-3 hidden h-6 w-6 rounded-full border border-white/15 bg-[#0d0d0b] lg:block" />
       <span className="absolute -bottom-3 -left-3 hidden h-6 w-6 rounded-full border border-white/15 bg-[#0d0d0b] lg:block" />

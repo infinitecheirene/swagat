@@ -3,7 +3,7 @@ const APP_SHELL = [
   "/",
   "/menu",
   "/about",
-  "/reservation",
+  "/reservations",
   "/contact",
   "/cart",
   "/manifest.json",
