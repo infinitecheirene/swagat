@@ -4,7 +4,7 @@ import Image from "next/image";
 import { Flame, Info, Plus, X } from "lucide-react";
 import { useEffect } from "react";
 import { useCart } from "../cart-provider";
-import { formatPrice } from "../../lib/menu-data";
+import { formatPrice } from "../../lib/menu-product";
 import type { SignatureDish } from "./signature-dishes";
 
 type Props = {

@@ -18,13 +18,12 @@ import {
 import { useCart } from "../../components/cart-provider";
 
 import {
-  dishDetails,
   formatPrice,
   slugifyDishName,
   type MenuCategory,
   type MenuItem,
   type SelectedDish,
-} from "../../lib/menu-data";
+} from "../../lib/menu-product";
 import { getUserFriendlyErrorMessage } from "@/lib/errors";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -156,20 +155,16 @@ function DishModal({ dish, onClose, onAdd }: DishModalProps) {
 
   if (!dish) return null;
 
-  const details = dishDetails[dish.name];
   const item = dish as ListItem;
   const hasDiscount =
     item.discountedPrice !== undefined && item.discountedPrice !== null;
   const isFavorite = Boolean(item.isSwagatFavorite);
-  const spice = item.isSpicy
-    ? item.spiceLevel || details?.spice || "Mild"
-    : undefined;
-  const fullDescription =
-    item.fullDescription || details?.story || dish.description;
+  const spice = item.isSpicy ? item.spiceLevel || "Mild" : undefined;
+  const fullDescription = item.fullDescription || dish.description;
 
   const facts = [
-    { label: "Allergens", value: item.allergens || details?.allergens || "Please ask our team" },
-    { label: "Ingredients", value: details?.ingredients || dish.description },
+    { label: "Allergens", value: item.allergens || "Please ask our team" },
+    { label: "Description", value: dish.description },
     {
       label: "Vegan option",
       value:

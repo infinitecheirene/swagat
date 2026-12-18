@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, type ReactNode } from "react"
 import Link from "next/link"
-import { Check, CheckCircle, ChevronLeft, ChevronRight, Clock, GlassWater } from "lucide-react"
+import { Check, CheckCircle, ChevronLeft, ChevronRight, Clock, GlassWater, Minus, Plus } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import { fetchApi } from "@/lib/api"
 import { ApiError, getUserFriendlyErrorMessage } from "@/lib/errors"
@@ -100,12 +100,22 @@ const SLOTS: string[] = (() => {
   return list
 })()
 
+// Slots grouped by part of the day, so 23 times read as three short rows instead of one wall.
+const SLOT_GROUPS = [
+  { label: "Lunch", note: "", slots: SLOTS.filter((s) => (toMinutes(s) ?? 0) < HAPPY_START_MIN) },
+  { label: "Happy hour", note: "3 PM to 7 PM", slots: SLOTS.filter(isHappyHour) },
+  { label: "Dinner", note: "", slots: SLOTS.filter((s) => (toMinutes(s) ?? 0) >= HAPPY_END_MIN) },
+]
+
+/* Palette: maroon #240a08, raised #331412, cream #F4E6D0, saffron #E8A33D, amber-on-cream #8a4f0c */
 const inputCls =
-  "w-full rounded-lg border border-white/15 bg-white/[0.04] px-4 py-3 text-base text-white placeholder:text-white/35 transition-colors focus:border-[#E8A33D] focus:outline-none focus:ring-2 focus:ring-[#E8A33D]/30 aria-[invalid=true]:border-red-400"
+  "w-full rounded-lg border border-[#240a08]/25 bg-white/60 px-4 py-3 text-base text-[#240a08] placeholder:text-[#240a08]/40 transition-colors focus:border-[#8a4f0c] focus:outline-none focus:ring-2 focus:ring-[#E8A33D]/50 aria-[invalid=true]:border-red-800"
 const primaryBtn =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-6 font-semibold text-[#14130F] transition-colors hover:bg-[#F2B658] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+  "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#240a08] px-7 text-sm font-semibold text-[#F4E6D0] transition-colors hover:bg-[#5a1a14] disabled:cursor-not-allowed disabled:bg-[#240a08]/10 disabled:text-[#240a08]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]"
 const quietBtn =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-white/20 px-6 font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]"
+  "inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[#240a08]/30 px-7 text-sm font-semibold text-[#240a08]/85 transition-colors hover:bg-[#240a08]/5 hover:text-[#240a08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]"
+const counterBtn =
+  "flex h-9 w-9 items-center justify-center rounded-full border border-[#240a08]/25 text-[#240a08] transition-colors hover:bg-[#240a08] hover:text-[#F4E6D0] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#240a08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]"
 
 function Field({
   id,
@@ -124,17 +134,17 @@ function Field({
 }) {
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1.5 flex items-baseline justify-between gap-3 text-sm font-medium text-white">
+      <label htmlFor={id} className="mb-1.5 flex items-baseline justify-between gap-3 text-sm font-medium text-[#240a08]">
         {label}
-        {optional && <span className="text-xs font-normal text-white/40">Optional</span>}
+        {optional && <span className="text-xs font-normal text-[#240a08]/55">Optional</span>}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-red-300">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-red-800">
           {error}
         </p>
       ) : (
-        hint && <p className="mt-1.5 text-xs text-white/50">{hint}</p>
+        hint && <p className="mt-1.5 text-xs text-[#240a08]/65">{hint}</p>
       )}
     </div>
   )
@@ -142,14 +152,14 @@ function Field({
 
 function ReservationLimitContact() {
   return (
-    <p className="mt-2 text-xs leading-5 text-amber-100/80">
+    <p className="mt-2 text-xs leading-5 text-[#240a08]/75">
       Need more reservations for this date?{" "}
-      <a className="font-medium text-[#F2B658] underline underline-offset-2" href={`tel:${ADMIN_PHONE}`}>
+      <a className="font-medium text-[#8a4f0c] underline underline-offset-2" href={`tel:${ADMIN_PHONE}`}>
         Call the admin team
       </a>
       {" or "}
       <a
-        className="font-medium text-[#F2B658] underline underline-offset-2"
+        className="font-medium text-[#8a4f0c] underline underline-offset-2"
         href={`mailto:${ADMIN_EMAIL}?subject=${encodeURIComponent("Reservation request above the daily limit")}`}
       >
         email us
@@ -169,22 +179,22 @@ function ReviewGroup({
   rows: { label: string; value: ReactNode }[]
 }) {
   return (
-    <section className="border-t border-white/10 py-5 first:border-t-0 first:pt-0">
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="font-display text-lg font-medium text-[#f1e9db]">{title}</h3>
+    <section className="border-t border-[#240a08]/15 py-6 first:border-t-0 first:pt-0">
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="font-display text-xl font-medium text-[#240a08]">{title}</h3>
         <button
           type="button"
           onClick={onEdit}
-          className="rounded text-sm text-[#E8A33D] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]"
+          className="rounded text-sm font-medium text-[#8a4f0c] underline underline-offset-2 hover:text-[#240a08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]"
         >
           Edit
         </button>
       </div>
-      <dl className="space-y-2 text-sm">
+      <dl className="space-y-3 text-sm">
         {rows.map((row) => (
-          <div key={row.label} className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[10rem_1fr]">
-            <dt className="text-white/50">{row.label}</dt>
-            <dd className="break-words text-white">{row.value}</dd>
+          <div key={row.label} className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[11rem_1fr]">
+            <dt className="text-[#240a08]/60">{row.label}</dt>
+            <dd className="break-words font-medium text-[#240a08]">{row.value}</dd>
           </div>
         ))}
       </dl>
@@ -208,17 +218,30 @@ function Stepper({ step, onJump }: { step: number; onJump: (n: number) => void }
                 disabled={!done}
                 aria-current={active ? "step" : undefined}
                 aria-label={`${s.label}${done ? " (completed, go back)" : active ? " (current step)" : ""}`}
-                className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]",
-                  done && "border-[#E8A33D] bg-[#E8A33D] text-[#14130F] hover:bg-[#F2B658]",
-                  active && "border-[#E8A33D] text-[#E8A33D]",
-                  !done && !active && "cursor-default border-white/20 text-white/40",
-                )}
+                className="group flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8a4f0c] disabled:cursor-default"
               >
-                {done ? <Check className="h-4 w-4" aria-hidden="true" /> : n}
+                <span
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold transition-colors",
+                    done && "border-[#240a08] bg-[#240a08] text-[#F4E6D0] group-hover:bg-[#5a1a14]",
+                    active && "border-2 border-[#240a08] text-[#240a08]",
+                    !done && !active && "border-[#240a08]/25 text-[#240a08]/45",
+                  )}
+                >
+                  {done ? <Check className="h-4 w-4" aria-hidden="true" /> : n}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "hidden text-sm sm:block",
+                    active ? "font-semibold text-[#240a08]" : "text-[#240a08]/55",
+                  )}
+                >
+                  {s.label}
+                </span>
               </button>
               {i < steps.length - 1 && (
-                <span className={cn("mx-2 h-px flex-1", done ? "bg-[#E8A33D]" : "bg-white/15")} aria-hidden="true" />
+                <span className={cn("mx-3 h-px flex-1", done ? "bg-[#240a08]" : "bg-[#240a08]/20")} aria-hidden="true" />
               )}
             </li>
           )
@@ -228,51 +251,68 @@ function Stepper({ step, onJump }: { step: number; onJump: (n: number) => void }
   )
 }
 
+/* The summary is an arch, echoing the hero on the About page. It fills in as the guest chooses. */
 function InfoPanel({ summary }: { summary: { date: string; time: string; guests: string } }) {
-  const hasBooking = summary.date || summary.time
+  const date = summary.date ? parseLocalDate(summary.date) : null
+  const guestCount = Number.parseInt(summary.guests, 10)
+
   return (
-    <aside className="space-y-4 lg:sticky lg:top-28">
-      <div className="rounded-xl border border-white/10 bg-[#250604]/90 p-5 sm:p-6">
-        <h2 className="font-display text-lg font-medium text-[#f1e9db]">Opening hours</h2>
-        <dl className="mt-4 space-y-4 text-sm">
-          <div className="flex gap-3">
+    <aside className="mx-auto w-full max-w-sm space-y-10 lg:sticky lg:top-28 lg:max-w-none">
+      <div
+        aria-live="polite"
+        className="rounded-t-[999px] border border-[#E8A33D]/50 bg-[#331412] px-6 pb-9 pt-24 text-center"
+      >
+        <h2 className="text-sm font-medium text-[#E8A33D]">Your table</h2>
+
+        {date ? (
+          <>
+            <p className="mt-2 font-display text-[5.5rem] font-medium leading-none">{date.getDate()}</p>
+            <p className="mt-3 font-display text-2xl">
+              {date.toLocaleDateString("en-US", { month: "long" })}
+            </p>
+            <p className="text-[#F4E6D0]/65">{date.toLocaleDateString("en-US", { weekday: "long" })}</p>
+          </>
+        ) : (
+          <p className="mx-auto mt-4 max-w-[14rem] font-display text-2xl leading-snug">
+            Choose a date to see your table here.
+          </p>
+        )}
+
+        <div className="mx-auto mt-6 flex max-w-[14rem] flex-col gap-1 border-t border-[#F4E6D0]/20 pt-5 text-[#F4E6D0]/85">
+          <p>{summary.time ? formatTime(summary.time) : "Time not chosen yet"}</p>
+          <p>
+            {guestCount} {guestCount === 1 ? "guest" : "guests"}
+          </p>
+        </div>
+
+        {summary.time && isHappyHour(summary.time) && (
+          <p className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#E8A33D]/15 px-3 py-1 text-xs font-medium text-[#F2B658]">
+            <GlassWater className="h-3.5 w-3.5" aria-hidden="true" />
+            During happy hour
+          </p>
+        )}
+      </div>
+
+      <div>
+        <h2 className="font-display text-2xl font-medium">Opening hours</h2>
+        <dl className="mt-4 border-b border-[#F4E6D0]/15 text-sm">
+          <div className="flex gap-3 border-t border-[#F4E6D0]/15 py-4">
             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#E8A33D]" aria-hidden="true" />
             <div>
-              <dt className="font-medium text-white">Open daily</dt>
-              <dd className="text-white/60">11:00 AM to 11:00 PM</dd>
+              <dt className="font-medium">Open daily</dt>
+              <dd className="text-[#F4E6D0]/65">11:00 AM to 11:00 PM</dd>
             </div>
           </div>
-          <div className="flex gap-3">
+          <div className="flex gap-3 border-t border-[#F4E6D0]/15 py-4">
             <GlassWater className="mt-0.5 h-4 w-4 shrink-0 text-[#E8A33D]" aria-hidden="true" />
             <div>
-              <dt className="font-medium text-white">Happy hour</dt>
-              <dd className="text-white/60">3:00 PM to 7:00 PM</dd>
+              <dt className="font-medium">Happy hour</dt>
+              <dd className="text-[#F4E6D0]/65">3:00 PM to 7:00 PM</dd>
             </div>
           </div>
         </dl>
-        <p className="mt-5 border-t border-white/10 pt-4 text-xs leading-5 text-white/50">
-          Tables can be requested until 10:00 PM.
-        </p>
+        <p className="mt-4 text-xs leading-5 text-[#F4E6D0]/55">Tables can be requested until 10:00 PM.</p>
       </div>
-
-      {hasBooking && (
-        <div className="rounded-xl border border-[#E8A33D]/30 bg-[#E8A33D]/[0.06] p-5">
-          <h2 className="font-display text-lg font-medium text-[#f1e9db]">Your reservation</h2>
-          <p className="mt-3 text-sm text-white/75">
-            {summary.date ? formatDateLong(summary.date) : "Choose a date"}
-            {summary.time && ` at ${formatTime(summary.time)}`}
-          </p>
-          <p className="mt-1 text-sm text-white/55">
-            {summary.guests} {summary.guests === "1" ? "guest" : "guests"}
-          </p>
-          {summary.time && isHappyHour(summary.time) && (
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E8A33D]/15 px-2.5 py-1 text-xs font-medium text-[#F2B658]">
-              <GlassWater className="h-3.5 w-3.5" aria-hidden="true" />
-              During happy hour
-            </p>
-          )}
-        </div>
-      )}
     </aside>
   )
 }
@@ -591,17 +631,17 @@ export default function ReservationsPage() {
     }
   }
 
-  const pageCls = "min-h-screen bg-[#170503] px-4 pb-16 pt-28 text-white sm:pt-32"
+  const pageCls = "min-h-screen bg-[#240a08] px-4 pb-20 pt-28 text-[#F4E6D0] sm:pt-32 md:px-10"
 
   /* ---------- success ---------- */
 
   if (message === "success") {
     return (
       <div className={cn(pageCls, "flex items-start justify-center sm:items-center")}>
-        <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#1D1B14] p-8 text-center sm:p-10">
-          <CheckCircle className="mx-auto h-12 w-12 text-[#E8A33D]" aria-hidden="true" />
-          <h1 className="mt-5 font-display text-3xl font-medium text-[#f1e9db]">Request received</h1>
-          <p className="mt-3 text-sm leading-6 text-white/65">
+        <div className="w-full max-w-md rounded-t-[999px] bg-[#F4E6D0] px-8 pb-10 pt-24 text-center text-[#240a08] sm:px-10">
+          <CheckCircle className="mx-auto h-12 w-12 text-[#8a4f0c]" aria-hidden="true" />
+          <h1 className="mt-5 font-display text-3xl font-medium">Request received</h1>
+          <p className="mt-3 text-sm leading-6 text-[#240a08]/75">
             Thank you for choosing Swagat. Your table reservation is pending review. We’ll email you once it’s confirmed.
           </p>
           <div className="mt-8 flex flex-col gap-3">
@@ -611,7 +651,7 @@ export default function ReservationsPage() {
             <button type="button" onClick={resetForm} className={quietBtn}>
               Make another reservation
             </button>
-            <Link href="/menu" className="text-sm text-white/60 underline-offset-2 hover:text-white hover:underline">
+            <Link href="/menu" className="text-sm text-[#240a08]/70 underline-offset-2 hover:text-[#240a08] hover:underline">
               Browse menu
             </Link>
           </div>
@@ -635,118 +675,242 @@ export default function ReservationsPage() {
     { label: "Allergens details", value: formData.allergens },
   ].filter((row) => row.value)
 
+  const setGuests = (next: number) => handleChange({ target: { name: "guests", value: String(next) } })
+
   return (
     <div className={pageCls}>
-      <div className="mx-auto w-full max-w-5xl">
-        <header className="mb-8 max-w-2xl">
-          <h1 className="font-display text-4xl font-medium text-[#f1e9db] sm:text-5xl">Reserve a table</h1>
-          <p className="mt-3 text-sm leading-6 text-white/60">
+      <div className="mx-auto w-full max-w-6xl">
+        <header className="mb-12 max-w-2xl">
+          <h1 className="font-display text-[clamp(3rem,7vw,5.5rem)] font-medium leading-[0.95] tracking-tight">
+            Reserve a table
+          </h1>
+          <p className="mt-5 text-lg leading-relaxed text-[#F4E6D0]/75">
             Tell us about your visit. Our team confirms every reservation by email.
           </p>
         </header>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-14">
           {/* Form card */}
-          <div className="min-w-0 rounded-xl border border-white/10 bg-[#1D1B14]">
-            <div className="border-b border-white/10 px-5 py-5 sm:px-8">
+          <div className="min-w-0 rounded-2xl bg-[#F4E6D0] text-[#240a08]">
+            <div className="border-b border-[#240a08]/15 px-5 py-6 sm:px-9">
               <Stepper step={step} onJump={setStep} />
-              <p className="mt-4 text-sm text-white/50">
-                Step {step} of {steps.length}
-                <span className="text-white/30"> · </span>
-                <span className="font-medium text-white">{current.label}</span>
-              </p>
             </div>
 
-            <div className="px-5 py-7 sm:px-8 sm:py-8">
-              <h2 className="font-display text-2xl font-medium text-[#f1e9db]">{current.title}</h2>
-              <p className="mt-1.5 text-sm text-white/60">{current.desc}</p>
+            <div className="px-5 py-8 sm:px-9 sm:py-10">
+              <p className="text-sm font-medium text-[#8a4f0c]">
+                Step {step} of {steps.length}
+              </p>
+              <h2 className="mt-1 font-display text-3xl font-medium leading-tight">{current.title}</h2>
+              <p className="mt-2 text-[#240a08]/70">{current.desc}</p>
 
-              <div className="mt-7">
+              <div className="mt-9">
+                {/* Step 1: when, then who */}
                 {step === 1 && (
-                  <section>
-                    <h3 className="font-display text-lg font-medium text-[#f1e9db]">Guest information</h3>
-                    <div className="mt-4 grid gap-5 sm:grid-cols-2">
-                      <Field id="name" label="Full name" error={nameError}>
-                        <input
-                          id="name"
-                          type="text"
-                          name="name"
-                          value={formData.name}
-                          onChange={handleChange}
-                          onBlur={() => {
-                            if (formData.name.trim().length < 2) setNameError("Enter at least 2 characters.")
-                            else if (formData.name.trim().length > 100) setNameError("Names must be 100 characters or fewer.")
-                          }}
-                          aria-invalid={!!nameError}
-                          aria-describedby={nameError ? "name-error" : undefined}
-                          required
-                          maxLength={100}
-                          autoComplete="name"
-                          placeholder="Your name"
-                          className={inputCls}
-                        />
-                      </Field>
-                      <Field
-                        id="email"
-                        label="Email address"
-                        error={emailError}
-                      >
-                        <input
-                          id="email"
-                          type="email"
-                          name="email"
-                          value={formData.email}
-                          onChange={handleChange}
-                          onBlur={() => {
-                            setEmailError(
-                              formData.email.trim().length > 254
-                                ? "Email addresses must be 254 characters or fewer."
-                                : isValidEmail(formData.email)
-                                  ? ""
-                                  : "Enter a valid email address.",
-                            )
-                          }}
-                          required
-                          maxLength={254}
-                          autoComplete="email"
-                          placeholder="you@example.com"
-                          aria-invalid={!!emailError}
-                          aria-describedby={emailError ? "email-error" : undefined}
-                          className={inputCls}
-                        />
-                      </Field>
-                      <Field id="phone" label="Phone number" error={phoneError}>
-                        <input
-                          id="phone"
-                          type="tel"
-                          name="phone"
-                          value={formData.phone}
-                          onChange={handleChange}
-                          onBlur={() => {
-                            setPhoneError(/^[0-9]{11}$/.test(formData.phone) ? "" : "Enter exactly 11 digits.")
-                          }}
-                          required
-                          maxLength={11}
-                          autoComplete="tel"
-                          placeholder="09123456789"
-                          aria-invalid={!!phoneError}
-                          aria-describedby={phoneError ? "phone-error" : undefined}
-                          className={inputCls}
-                        />
-                      </Field>
-                    </div>
-                  </section>
+                  <div className="space-y-10">
+                    <section>
+                      <h3 className="font-display text-xl font-medium">When are you coming?</h3>
+                      <div className="mt-5 space-y-7">
+                        <div className="grid gap-6 sm:grid-cols-2">
+                          <div role="group" aria-labelledby="guests-label" className="min-w-0">
+                            <span id="guests-label" className="mb-1.5 block text-sm font-medium">
+                              Number of guests
+                            </span>
+                            <div className="flex min-h-[50px] items-center justify-between rounded-lg border border-[#240a08]/25 bg-white/60 px-2">
+                              <button
+                                type="button"
+                                aria-label="Remove a guest"
+                                disabled={guestsNumber <= 1}
+                                onClick={() => setGuests(guestsNumber - 1)}
+                                className={counterBtn}
+                              >
+                                <Minus className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                              <output aria-live="polite" className="font-display text-xl">
+                                {guestsNumber} {guestsNumber === 1 ? "guest" : "guests"}
+                              </output>
+                              <button
+                                type="button"
+                                aria-label="Add a guest"
+                                disabled={guestsNumber >= 10}
+                                onClick={() => setGuests(guestsNumber + 1)}
+                                className={counterBtn}
+                              >
+                                <Plus className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="min-w-0">
+                            <Field
+                              id="reservation-date"
+                              label="Reservation date"
+                              hint={
+                                checkingBookings
+                                  ? "Checking availability…"
+                                  : formData.date && !isDailyLimitReached()
+                                    ? `You can make ${MAX_PER_DAY - dailyBookingsCount} more ${MAX_PER_DAY - dailyBookingsCount === 1 ? "reservation" : "reservations"} on this date.`
+                                    : undefined
+                              }
+                              error={
+                                !checkingBookings && formData.date && isDailyLimitReached()
+                                  ? `You’ve already made ${MAX_PER_DAY} reservations for this date.`
+                                  : undefined
+                              }
+                            >
+                              <input
+                                id="reservation-date"
+                                type="date"
+                                name="date"
+                                value={formData.date}
+                                onChange={handleChange}
+                                min={getMinDate()}
+                                required
+                                className={cn(inputCls, "[color-scheme:light]")}
+                              />
+                            </Field>
+                            {!checkingBookings && formData.date && isDailyLimitReached() && <ReservationLimitContact />}
+                          </div>
+                        </div>
+
+                        <fieldset>
+                          <legend className="mb-3 text-sm font-medium">Reservation time</legend>
+
+                          {!formData.date ? (
+                            <p className="rounded-lg border border-dashed border-[#240a08]/25 px-4 py-6 text-center text-sm text-[#240a08]/60">
+                              Pick a date to see available times.
+                            </p>
+                          ) : noSlotsLeft ? (
+                            <p role="alert" className="rounded-lg border border-red-800/30 bg-red-800/10 px-4 py-4 text-sm text-red-900">
+                              No more times are available on this date. Please choose another day.
+                            </p>
+                          ) : (
+                            <div className="space-y-5">
+                              {SLOT_GROUPS.filter((group) => !group.slots.every(isSlotInPast)).map((group) => (
+                                <div key={group.label}>
+                                  <p className="mb-2 text-sm text-[#240a08]/70">
+                                    <span className="font-medium text-[#240a08]">{group.label}</span>
+                                    {group.note && `, ${group.note}`}
+                                  </p>
+                                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                                    {group.slots.map((slot) => {
+                                      const disabled = isSlotInPast(slot)
+                                      const selected = formData.time === slot
+                                      const happy = isHappyHour(slot)
+                                      return (
+                                        <button
+                                          key={slot}
+                                          type="button"
+                                          disabled={disabled}
+                                          aria-pressed={selected}
+                                          onClick={() => handleChange({ target: { name: "time", value: slot } })}
+                                          className={cn(
+                                            "h-11 rounded-lg border text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]",
+                                            selected
+                                              ? "border-[#240a08] bg-[#240a08] text-[#F4E6D0]"
+                                              : happy
+                                                ? "border-[#E8A33D]/70 bg-[#E8A33D]/15 text-[#240a08] hover:border-[#8a4f0c]"
+                                                : "border-[#240a08]/20 bg-white/40 text-[#240a08] hover:border-[#240a08]/60",
+                                            disabled &&
+                                              "cursor-not-allowed border-[#240a08]/10 bg-transparent text-[#240a08]/30 line-through hover:border-[#240a08]/10",
+                                          )}
+                                        >
+                                          {formatTime(slot)}
+                                          {happy && !disabled && <span className="sr-only"> (happy hour)</span>}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </fieldset>
+                      </div>
+                    </section>
+
+                    <section className="border-t border-[#240a08]/15 pt-10">
+                      <h3 className="font-display text-xl font-medium">Who should we expect?</h3>
+                      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                        <Field id="name" label="Full name" error={nameError}>
+                          <input
+                            id="name"
+                            type="text"
+                            name="name"
+                            value={formData.name}
+                            onChange={handleChange}
+                            onBlur={() => {
+                              if (formData.name.trim().length < 2) setNameError("Enter at least 2 characters.")
+                              else if (formData.name.trim().length > 100) setNameError("Names must be 100 characters or fewer.")
+                            }}
+                            aria-invalid={!!nameError}
+                            aria-describedby={nameError ? "name-error" : undefined}
+                            required
+                            maxLength={100}
+                            autoComplete="name"
+                            placeholder="Your name"
+                            className={inputCls}
+                          />
+                        </Field>
+                        <Field id="phone" label="Phone number" error={phoneError}>
+                          <input
+                            id="phone"
+                            type="tel"
+                            name="phone"
+                            value={formData.phone}
+                            onChange={handleChange}
+                            onBlur={() => {
+                              setPhoneError(/^[0-9]{11}$/.test(formData.phone) ? "" : "Enter exactly 11 digits.")
+                            }}
+                            required
+                            maxLength={11}
+                            autoComplete="tel"
+                            placeholder="09123456789"
+                            aria-invalid={!!phoneError}
+                            aria-describedby={phoneError ? "phone-error" : undefined}
+                            className={inputCls}
+                          />
+                        </Field>
+                        <div className="sm:col-span-2">
+                          <Field id="email" label="Email address" error={emailError}>
+                            <input
+                              id="email"
+                              type="email"
+                              name="email"
+                              value={formData.email}
+                              onChange={handleChange}
+                              onBlur={() => {
+                                setEmailError(
+                                  formData.email.trim().length > 254
+                                    ? "Email addresses must be 254 characters or fewer."
+                                    : isValidEmail(formData.email)
+                                      ? ""
+                                      : "Enter a valid email address.",
+                                )
+                              }}
+                              required
+                              maxLength={254}
+                              autoComplete="email"
+                              placeholder="you@example.com"
+                              aria-invalid={!!emailError}
+                              aria-describedby={emailError ? "email-error" : undefined}
+                              className={inputCls}
+                            />
+                          </Field>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
                 )}
 
-                {/* Occasion details */}
+                {/* Step 2: occasion details */}
                 {step === 2 && (
-                  <div className="space-y-5">
+                  <div className="space-y-6">
                     <fieldset>
-                      <legend className="mb-1.5 flex w-full items-baseline justify-between gap-3 text-sm font-medium text-white">
+                      <legend className="flex w-full items-baseline justify-between gap-3 text-sm font-medium">
                         Occasion
-                        <span className="text-xs font-normal text-white/40">Optional</span>
+                        <span className="text-xs font-normal text-[#240a08]/55">Optional</span>
                       </legend>
-                      <div className="mt-2.5 flex flex-wrap gap-2">
+                      <div className="mt-3 flex flex-wrap gap-2">
                         {OCCASION_SUGGESTIONS.map((option) => {
                           const selected = formData.occasion === option
                           return (
@@ -764,10 +928,10 @@ export default function ReservationsPage() {
                                 setOccasionError("")
                               }}
                               className={cn(
-                                "rounded-full border px-3.5 py-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]",
+                                "rounded-full border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]",
                                 selected
-                                  ? "border-[#E8A33D] bg-[#E8A33D]/15 text-[#F2B658]"
-                                  : "border-white/15 text-white/70 hover:border-white/30 hover:text-white",
+                                  ? "border-[#240a08] bg-[#240a08] text-[#F4E6D0]"
+                                  : "border-[#240a08]/25 text-[#240a08]/80 hover:border-[#240a08]/60 hover:text-[#240a08]",
                               )}
                             >
                               {option}
@@ -822,121 +986,6 @@ export default function ReservationsPage() {
                   </div>
                 )}
 
-                {/* Reservation date and time */}
-                {step === 1 && (
-                  <section className="mt-8">
-                    <h3 className="font-display text-lg font-medium text-[#f1e9db]">Reservation details</h3>
-                    <div className="mt-4 space-y-6">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="max-w-xs">
-                          <Field id="guests" label="Number of guests">
-                            <select
-                              id="guests"
-                              name="guests"
-                              value={formData.guests}
-                              onChange={handleChange}
-                              className={cn(inputCls, "appearance-none")}
-                            >
-                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                                <option key={num} value={num} className="bg-[#1D1B14] text-white">
-                                  {num} {num === 1 ? "guest" : "guests"}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                        </div>
-                        <div className="max-w-xs">
-                          <Field
-                            id="reservation-date"
-                            label="Reservation date"
-                            hint={
-                              checkingBookings
-                                ? "Checking availability…"
-                                : formData.date && !isDailyLimitReached()
-                                  ? `You can make ${MAX_PER_DAY - dailyBookingsCount} more ${MAX_PER_DAY - dailyBookingsCount === 1 ? "reservation" : "reservations"} on this date.`
-                                  : undefined
-                            }
-                            error={
-                              !checkingBookings && formData.date && isDailyLimitReached()
-                              ? `You’ve already made ${MAX_PER_DAY} reservations for this date.`
-                                : undefined
-                            }
-                          >
-                            <input
-                              id="reservation-date"
-                              type="date"
-                              name="date"
-                              value={formData.date}
-                              onChange={handleChange}
-                              min={getMinDate()}
-                              required
-                              className={cn(inputCls, "[color-scheme:dark]")}
-                            />
-                          </Field>
-                          {!checkingBookings && formData.date && isDailyLimitReached() && <ReservationLimitContact />}
-                        </div>
-                      </div>
-
-                      <fieldset>
-                        <legend className="mb-1.5 flex w-full items-baseline justify-between gap-3 text-sm font-medium text-white">
-                          Reservation time
-                          <span className="inline-flex items-center gap-1.5 text-xs font-normal text-white/55">
-                            <span className="h-2 w-2 rounded-full bg-[#E8A33D]" aria-hidden="true" />
-                            Happy hour, 3 PM to 7 PM
-                          </span>
-                        </legend>
-
-                        {!formData.date ? (
-                          <p className="rounded-lg border border-dashed border-white/15 px-4 py-6 text-center text-sm text-white/50">
-                            Pick a date to see available times.
-                          </p>
-                        ) : noSlotsLeft ? (
-                          <p role="alert" className="rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-4 text-sm text-red-200">
-                            No more times are available on this date. Please choose another day.
-                          </p>
-                        ) : (
-                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                            {SLOTS.map((slot) => {
-                              const disabled = isSlotInPast(slot)
-                              const selected = formData.time === slot
-                              const happy = isHappyHour(slot)
-                              return (
-                                <button
-                                  key={slot}
-                                  type="button"
-                                  disabled={disabled}
-                                  aria-pressed={selected}
-                                  onClick={() => handleChange({ target: { name: "time", value: slot } })}
-                                  className={cn(
-                                    "relative h-11 rounded-lg border text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]",
-                                    selected
-                                      ? "border-[#E8A33D] bg-[#E8A33D] text-[#14130F]"
-                                      : "border-white/15 bg-white/[0.03] text-white/85 hover:border-white/35",
-                                    disabled && "cursor-not-allowed text-white/25 line-through hover:border-white/15",
-                                  )}
-                                >
-                                  {formatTime(slot)}
-                                  {happy && !disabled && (
-                                    <span
-                                      className={cn(
-                                        "absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full",
-                                        selected ? "bg-[#14130F]" : "bg-[#E8A33D]",
-                                      )}
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  {happy && !disabled && <span className="sr-only"> (happy hour)</span>}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </fieldset>
-
-                    </div>
-                  </section>
-                )}
-
                 {/* Step 3: review */}
                 {step === 3 && (
                   <div>
@@ -950,7 +999,7 @@ export default function ReservationsPage() {
                             <>
                               {formatDateLong(formData.date)} at {formatTime(formData.time)}
                               {isHappyHour(formData.time) && (
-                                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[#E8A33D]/15 px-2 py-0.5 text-xs font-medium text-[#F2B658]">
+                                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[#E8A33D]/25 px-2 py-0.5 text-xs font-medium text-[#6b3d08]">
                                   Happy hour
                                 </span>
                               )}
@@ -969,7 +1018,7 @@ export default function ReservationsPage() {
                       <ReviewGroup title="Occasion details" onEdit={() => setStep(2)} rows={preferences} />
                     )}
                     {message && (
-                      <div role="alert" className="mt-2 rounded-lg border border-red-400/30 bg-red-400/10 p-4 text-sm text-red-200">
+                      <div role="alert" className="mt-2 rounded-lg border border-red-800/30 bg-red-800/10 p-4 text-sm text-red-900">
                         <p>{message}</p>
                         {/2 reservations/i.test(message) && <ReservationLimitContact />}
                       </div>
@@ -979,7 +1028,7 @@ export default function ReservationsPage() {
               </div>
 
               {/* Navigation */}
-              <div className="mt-9 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+              <div className="mt-10 flex flex-col-reverse gap-3 border-t border-[#240a08]/15 pt-8 sm:flex-row sm:justify-between">
                 {step > 1 ? (
                   <button type="button" onClick={() => setStep(step - 1)} className={quietBtn}>
                     <ChevronLeft className="h-5 w-5" aria-hidden="true" />
@@ -1008,7 +1057,7 @@ export default function ReservationsPage() {
             </div>
           </div>
 
-          {/* Info panel */}
+          {/* Summary and hours */}
           <InfoPanel
             summary={{
               date: formData.date,

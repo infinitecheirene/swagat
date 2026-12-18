@@ -5,8 +5,6 @@ import Link from "next/link";
 import { ArrowUpRight, Flame, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCart } from "../cart-provider";
-import DishModal from "./dish-modal";
-import { formatPrice, type SpiceLevel } from "../../lib/menu-data";
 import { ApiError, getUserFriendlyErrorMessage } from "@/lib/errors";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -26,8 +24,10 @@ type ProductRecord = {
   allergens?: string | null;
 };
 
+type SpiceLevel = "Mild" | "Medium" | "Spicy" | "Customizable";
+
 export type SignatureDish = {
-  id: number;
+  id: number | string;
   category: string;
   name: string;
   price: number;
@@ -44,36 +44,13 @@ function isProductRecord(value: unknown): value is ProductRecord {
   if (!value || typeof value !== "object") return false;
 
   const product = value as Record<string, unknown>;
-  const validPrice =
-    (typeof product.price === "number" || typeof product.price === "string") &&
-    Number.isFinite(Number(product.price));
-  const validDiscountedPrice =
-    product.discounted_price === null ||
-    product.discounted_price === undefined ||
-    ((typeof product.discounted_price === "number" ||
-      typeof product.discounted_price === "string") &&
-      Number.isFinite(Number(product.discounted_price)));
-
   return (
     typeof product.id === "number" &&
     typeof product.category === "string" &&
     typeof product.name === "string" &&
-    validPrice &&
-    validDiscountedPrice &&
+    (typeof product.price === "number" || typeof product.price === "string") &&
     typeof product.description === "string" &&
-    typeof product.is_swagat_favorite === "boolean" &&
-    (product.image === null || product.image === undefined || typeof product.image === "string") &&
-    (product.full_description === null ||
-      product.full_description === undefined ||
-      typeof product.full_description === "string") &&
-    (product.is_spicy === undefined || typeof product.is_spicy === "boolean") &&
-    (product.vegan_option === undefined || typeof product.vegan_option === "boolean") &&
-    (product.spice_level === null ||
-      product.spice_level === undefined ||
-      typeof product.spice_level === "string") &&
-    (product.allergens === null ||
-      product.allergens === undefined ||
-      typeof product.allergens === "string")
+    typeof product.is_swagat_favorite === "boolean"
   );
 }
 
@@ -81,8 +58,41 @@ function getImageUrl(image: string | null | undefined): string | null {
   if (!image) return null;
   if (/^https?:\/\//i.test(image)) return image;
 
-  const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+  const apiBaseUrl = (
+    process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+  ).replace(/\/+$/, "");
   return `${apiBaseUrl}/${image.replace(/^\/+/, "")}`;
+}
+
+function getFavoriteDishes(products: ProductRecord[]): SignatureDish[] {
+  const categories = new Set<string>();
+
+  return products
+    .filter((product) => product.is_swagat_favorite)
+    .filter((product) => {
+      const category = product.category.trim().toLowerCase();
+      if (categories.has(category)) return false;
+      categories.add(category);
+      return true;
+    })
+    .slice(0, 4)
+    .map((product) => ({
+      id: product.id,
+      category: product.category,
+      name: product.name,
+      price: Number(product.discounted_price ?? product.price),
+      description: product.description,
+      fullDescription: product.full_description,
+      image: getImageUrl(product.image),
+      isSpicy: product.is_spicy,
+      veganOption: product.vegan_option,
+      spiceLevel: product.spice_level,
+      allergens: product.allergens,
+    }));
+}
+
+function formatPrice(price: number): string {
+  return `₱${price.toLocaleString("en-PH")}`;
 }
 
 export default function SignatureDishes() {
@@ -91,7 +101,6 @@ export default function SignatureDishes() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [selectedDish, setSelectedDish] = useState<SignatureDish | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,8 +109,9 @@ export default function SignatureDishes() {
       try {
         setLoading(true);
         setError(null);
+
         const response = await fetch(
-          "/api/product?is_swagat_favorite=true&per_page=4",
+          "/api/product?is_swagat_favorite=true&paginate=false",
           { cache: "no-store" },
         );
         let data: unknown;
@@ -124,23 +134,7 @@ export default function SignatureDishes() {
           throw new ApiError("The service returned an invalid response.", 502);
         }
 
-        const favoriteDishes = data
-          .filter((product) => product.is_swagat_favorite)
-          .slice(0, 4)
-          .map((product): SignatureDish => ({
-            id: product.id,
-            category: product.category,
-            name: product.name,
-            price: Number(product.discounted_price ?? product.price),
-            description: product.description,
-            image: getImageUrl(product.image),
-            fullDescription: product.full_description,
-            isSpicy: product.is_spicy,
-            veganOption: product.vegan_option,
-            spiceLevel: product.spice_level,
-            allergens: product.allergens,
-          }));
-
+        const favoriteDishes = getFavoriteDishes(data);
         if (!favoriteDishes.every((dish) => Number.isFinite(dish.price))) {
           throw new ApiError("The service returned an invalid dish price.", 502);
         }
@@ -203,17 +197,12 @@ export default function SignatureDishes() {
               >
                 <Skeleton className="aspect-[4/5] w-full rounded-none bg-white/[0.08]" />
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
-                    <Skeleton className="h-6 w-2/3 rounded-none bg-white/[0.08]" />
-                    <Skeleton className="h-4 w-16 rounded-none bg-white/[0.08]" />
-                  </div>
+                  <Skeleton className="h-6 w-2/3 rounded-none bg-white/[0.08]" />
                   <Skeleton className="h-4 w-full rounded-none bg-white/[0.06]" />
-                  <Skeleton className="h-4 w-4/5 rounded-none bg-white/[0.06]" />
                   <Skeleton className="h-10 w-32 rounded-none bg-white/[0.08]" />
                 </div>
               </figure>
             ))}
-            <span className="sr-only">Loading Swagat favorites...</span>
           </div>
         ) : error ? (
           <div className="col-span-full text-sm text-white/70" role="alert">
@@ -222,24 +211,19 @@ export default function SignatureDishes() {
             <button
               type="button"
               onClick={() => setRetry((current) => current + 1)}
-              className="mt-3 min-h-10 text-[#ff9900] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ff9900]"
+              className="mt-3 min-h-10 text-[#ff9900] underline underline-offset-4"
             >
               Try again
             </button>
           </div>
-        ) : dishes.length === 0 ? (
-          <p className="col-span-full text-sm text-white/55">
-            No Swagat favorites are available right now.
-          </p>
         ) : dishes.map((dish, index) => (
           <figure
             key={dish.id}
             className={`group ${["", "lg:mt-16", "lg:mt-6", "lg:mt-24"][index]}`}
           >
             <div className="relative overflow-hidden bg-[#1b1b16]">
-              <button
-                type="button"
-                onClick={() => setSelectedDish(dish)}
+              <Link
+                href="/menu"
                 className="block w-full text-left"
                 aria-label={`View details for ${dish.name}`}
               >
@@ -256,7 +240,7 @@ export default function SignatureDishes() {
                     {dish.name}
                   </span>
                 )}
-              </button>
+              </Link>
               <span className="absolute left-0 top-0 bg-[#0d0d0b]/75 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-[#c7ad78]">
                 {dish.category}
               </span>
@@ -264,13 +248,12 @@ export default function SignatureDishes() {
 
             <figcaption className="mt-5">
               <div className="flex items-baseline justify-between gap-4 border-b border-white/10 pb-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedDish(dish)}
+                <Link
+                  href="/menu"
                   className="font-display text-left text-2xl leading-none hover:text-[#ff9900]"
                 >
                   {dish.name}
-                </button>
+                </Link>
                 <span className="whitespace-nowrap font-mono text-[16px] text-[#c7ad78]">
                   {formatPrice(dish.price)}
                 </span>
@@ -304,7 +287,6 @@ export default function SignatureDishes() {
         ))}
       </div>
 
-      <DishModal dish={selectedDish} onClose={() => setSelectedDish(null)} />
     </section>
   );
 }

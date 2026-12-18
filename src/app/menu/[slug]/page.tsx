@@ -3,8 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Flame, Leaf, Star } from "lucide-react";
-import { formatPrice, slugifyDishName } from "../../../lib/menu-data";
-import type { SpiceLevel } from "../../../lib/menu-data";
+import {
+  formatPrice,
+  slugifyDishName,
+  type SpiceLevel,
+} from "../../../lib/menu-product";
 import AddToCartButton from "@/components/cart/add-to-cart-button";
 
 type PublicProduct = {

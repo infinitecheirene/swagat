@@ -1,16 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { ArrowLeft, Check, LoaderCircle, ShoppingBag } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { ArrowLeft, Check, LoaderCircle, ShoppingBag, Store, Truck } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { createOrderFormData } from "@/lib/order-form-data";
 import { useCart, type CartItem } from "../../components/cart-provider";
-import CartMessage from "../../components/cart/CartMessage";
 import CartRow from "../../components/cart/CartRow";
-import CartStub, { StubRow } from "../../components/cart/CartStub";
-
-const MIN_DISH_QUANTITY = 1
 
 type DeliveryOption = "delivery" | "pickup";
 type PaymentMethod = "card" | "qrph" | "bank_transfer";
@@ -76,8 +72,16 @@ const initialDetails: CustomerDetails = {
   notes: "",
 };
 
+/* Palette: maroon #240a08, raised #331412, cream #F4E6D0, saffron #E8A33D, amber-on-cream #8a4f0c */
 const fieldClass =
-  "mt-2 h-12 w-full border border-white/15 bg-black/20 px-4 text-sm text-white outline-none transition-colors placeholder:text-white/35 focus:border-[#ff9900]";
+  "mt-2 h-12 w-full rounded-lg border border-[#240a08]/25 bg-white/60 px-4 text-base text-[#240a08] outline-none transition-colors placeholder:text-[#240a08]/40 focus:border-[#8a4f0c] focus:ring-2 focus:ring-[#E8A33D]/50";
+const labelClass = "text-sm font-medium text-[#240a08]";
+const primaryBtn =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#240a08] px-7 text-sm font-semibold text-[#F4E6D0] transition-colors hover:bg-[#5a1a14] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]";
+const quietBtn =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[#240a08]/30 px-7 text-sm font-semibold text-[#240a08]/85 transition-colors hover:bg-[#240a08]/5 hover:text-[#240a08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a4f0c]";
+const choiceCard =
+  "flex h-full items-start gap-4 rounded-xl border border-[#240a08]/25 bg-white/40 p-4 transition-colors hover:border-[#240a08]/60 peer-checked:border-[#240a08] peer-checked:bg-white peer-checked:ring-1 peer-checked:ring-[#240a08] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#8a4f0c]";
 
 const paymentOptions: { value: PaymentMethod; label: string; detail: string }[] = [
   { value: "card", label: "Card", detail: "Payment will remain pending until confirmed." },
@@ -114,6 +118,75 @@ function getProductReference(item: CartItem) {
 function firstApiError(data: { message?: string; errors?: Record<string, string[]> }) {
   const validationMessage = data.errors ? Object.values(data.errors).flat()[0] : null;
   return validationMessage || data.message || "Unable to place your order. Please try again.";
+}
+
+/* ------------------------------ presentation ------------------------------ */
+
+function SectionHeading({ n, children }: { n: number; children: ReactNode }) {
+  return (
+    <span className="flex items-baseline gap-4 font-display text-2xl font-medium text-[#240a08]">
+      <span aria-hidden="true" className="text-[#8a4f0c]">
+        {n}
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/* The order summary is a cream receipt: item rows, a dashed rule, then the total. */
+function Receipt({
+  title,
+  className = "",
+  action,
+  children,
+}: {
+  title: string;
+  className?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <aside className={`rounded-2xl bg-[#F4E6D0] p-6 text-[#240a08] md:p-7 ${className}`}>
+      <h2 className="font-display text-2xl font-medium">{title}</h2>
+      <div className="mt-5">{children}</div>
+      {action && <div className="mt-6">{action}</div>}
+    </aside>
+  );
+}
+
+function ReceiptRow({
+  label,
+  value,
+  image,
+  large,
+}: {
+  label: string;
+  value: string;
+  image?: string;
+  large?: boolean;
+}) {
+  if (large) {
+    return (
+      <div className="mt-4 flex items-baseline justify-between gap-4 border-t border-dashed border-[#240a08]/35 pt-4">
+        <dt className="font-medium">{label}</dt>
+        <dd className="font-display text-3xl">{value}</dd>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-4 py-1.5 text-sm">
+      <dt className={`flex min-w-0 items-center gap-3 ${image ? "text-[#240a08]" : "text-[#240a08]/70"}`}>
+        {image && (
+          // Plain img: product images can come from any host, so next/image domains are not assumed.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={image} alt="" className="h-11 w-11 shrink-0 rounded-md object-cover" />
+        )}
+        <span className="min-w-0">{label}</span>
+      </dt>
+      <dd className="max-w-[55%] shrink-0 break-words text-right font-medium">{value}</dd>
+    </div>
+  );
 }
 
 export default function CartPage() {
@@ -356,73 +429,116 @@ export default function CartPage() {
     }
   };
 
+  const pageCls = "min-h-screen bg-[#240a08] pt-[100px] text-[#F4E6D0]";
+
+  /* ---------- order placed ---------- */
+
   if (placed) {
     return (
-      <main className="pt-[100px]">
-        <section className="mx-auto max-w-[1500px] px-5 py-14 md:px-10 md:py-20">
-          <h1 className="font-display text-[clamp(2.75rem,5.4vw,5rem)] font-semibold leading-[0.98]">
-            Order <span className="italic text-[#ff9900]">received.</span>
+      <main className={pageCls}>
+        <section className="mx-auto max-w-[1400px] px-5 py-14 md:px-10 md:py-20">
+          <h1 className="font-display text-[clamp(2.75rem,6vw,5.5rem)] font-medium leading-[0.98] tracking-tight">
+            Order <span className="italic text-[#E8A33D]">received.</span>
           </h1>
-          <div className="mt-10 grid overflow-hidden border border-white/15 lg:grid-cols-[1fr_380px]">
-            <CartMessage
-              icon={<span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ff9900] text-[#0d0d0b]"><Check className="h-5 w-5" /></span>}
-              title="Thank you."
-              text={`Order ${placed.order_number} has been received. The restaurant will confirm your payment and any delivery fee shortly.`}
-            />
-            <CartStub title="Order summary" action={<Link href="/orders" className="flex h-12 w-full items-center justify-center bg-[#ff9900] text-sm font-semibold text-[#0d0d0b] hover:bg-white">View your orders</Link>}>
-              {placed.items.map((item) => (
-                <StubRow key={item.product_id} image={item.image_url || "/placeholder.svg"} label={`${item.quantity} × ${item.name}`} value={currency(item.subtotal)} />
-              ))}
-              <StubRow label="Subtotal" value={currency(placed.subtotal)} />
-              {placed.discount_amount > 0 && <StubRow label="Discount" value={`−${currency(placed.discount_amount)}`} />}
-              <StubRow label="VAT (12%)" value={currency(placed.vat_amount)} />
-              <StubRow label="Service charge (10%)" value={currency(placed.service_charge)} />
-              <StubRow label="Delivery fee" value={placed.delivery_fee_pending ? "Set by staff" : currency(placed.delivery_fee)} />
-              <StubRow label="Estimated time" value={`${placed.estimated_delivery_minutes} min`} />
-              <StubRow label="Payment reference" value={placed.payment_reference_number} />
-              <StubRow label="Payment receipt" value="Uploaded" />
-              <StubRow label="Total" value={currency(placed.total_amount)} large />
-            </CartStub>
+
+          <div className="mt-12 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
+            <div className="mx-auto w-full max-w-md rounded-t-[999px] bg-[#F4E6D0] px-8 pb-10 pt-24 text-center text-[#240a08] lg:mx-0">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#240a08] text-[#F4E6D0]">
+                <Check className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h2 className="mt-5 font-display text-3xl font-medium">Thank you.</h2>
+              <p className="mt-3 text-sm leading-6 text-[#240a08]/75">
+                Order {placed.order_number} has been received. The restaurant will confirm your payment and any delivery fee shortly.
+              </p>
+              <div className="mt-8 flex flex-col gap-3">
+                <Link href="/orders" className={primaryBtn}>
+                  View your orders
+                </Link>
+                <Link href="/menu" className={quietBtn}>
+                  Back to menu
+                </Link>
+              </div>
+            </div>
+
+            <Receipt title="Order summary">
+              <dl>
+                {placed.items.map((item) => (
+                  <ReceiptRow
+                    key={item.product_id}
+                    image={item.image_url || "/placeholder.svg"}
+                    label={`${item.quantity} × ${item.name}`}
+                    value={currency(item.subtotal)}
+                  />
+                ))}
+                <div className="mt-3 border-t border-[#240a08]/15 pt-3">
+                  <ReceiptRow label="Subtotal" value={currency(placed.subtotal)} />
+                  {placed.discount_amount > 0 && <ReceiptRow label="Discount" value={`−${currency(placed.discount_amount)}`} />}
+                  <ReceiptRow label="VAT (12%)" value={currency(placed.vat_amount)} />
+                  <ReceiptRow label="Service charge (10%)" value={currency(placed.service_charge)} />
+                  <ReceiptRow label="Delivery fee" value={placed.delivery_fee_pending ? "Set by staff" : currency(placed.delivery_fee)} />
+                  <ReceiptRow label="Estimated time" value={`${placed.estimated_delivery_minutes} min`} />
+                  <ReceiptRow label="Payment reference" value={placed.payment_reference_number} />
+                  <ReceiptRow label="Payment receipt" value="Uploaded" />
+                </div>
+                <ReceiptRow label="Total" value={currency(placed.total_amount)} large />
+              </dl>
+            </Receipt>
           </div>
         </section>
       </main>
     );
   }
 
+  /* ---------- cart and checkout ---------- */
+
   return (
-    <main className="pt-[100px]">
-      <section className={`mx-auto max-w-[1500px] px-5 py-14 md:px-10 md:py-20 ${items.length > 0 ? "pb-36 lg:pb-20" : ""}`}>
+    <main className={pageCls}>
+      <section className={`mx-auto max-w-[1400px] px-5 py-10 md:px-10 ${items.length > 0 ? "pb-36 xl:pb-20" : ""}`}>
         <header className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <h1 className="font-display text-[clamp(2.75rem,5.4vw,5rem)] font-semibold leading-[0.98]">
-              Your <span className="italic text-[#ff9900]">cart.</span>
+            <h1 className="font-display text-[clamp(2.75rem,6vw,5.5rem)] font-medium leading-[0.98] tracking-tight">
+              Your <span className="italic text-[#E8A33D]">cart.</span>
             </h1>
-            <p className="mt-4 text-sm text-white/55">Review your order, choose how to receive it, and confirm payment details. Minimum {MIN_DISH_QUANTITY} of each dish.</p>
+            <p className="mt-5 text-lg leading-relaxed text-[#F4E6D0]/75">
+              Review your order, choose how to receive it, and confirm payment details.
+            </p>
           </div>
-          {items.length > 0 && <p className="pb-2 text-sm text-white/55">{itemCount} {itemCount === 1 ? "item" : "items"}</p>}
+          {items.length > 0 && (
+            <p className="pb-2 text-[#F4E6D0]/65">
+              {itemCount} {itemCount === 1 ? "item" : "items"}
+            </p>
+          )}
         </header>
 
         {items.length === 0 ? (
-          <div className="mt-10 border border-white/15">
-            <CartMessage
-              icon={<ShoppingBag className="h-8 w-8 text-[#ff9900]" />}
-              title="Your cart is empty."
-              text="Choose something from the kitchen and it will appear here."
+          <div className="mx-auto mt-14 max-w-md rounded-t-[999px] border border-[#E8A33D]/50 bg-[#331412] px-8 pb-12 pt-28 text-center">
+            <ShoppingBag className="mx-auto h-9 w-9 text-[#E8A33D]" aria-hidden="true" />
+            <h2 className="mt-5 font-display text-3xl font-medium">Your cart is empty.</h2>
+            <p className="mx-auto mt-3 max-w-xs leading-relaxed text-[#F4E6D0]/70">
+              Choose something from the kitchen and it will appear here.
+            </p>
+            <Link
+              href="/menu"
+              className="mt-8 inline-flex h-12 items-center rounded-full bg-[#E8A33D] px-7 text-sm font-semibold text-[#240a08] transition-colors hover:bg-[#F4E6D0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]"
             >
-              <Link href="/menu" className="mt-8 inline-flex h-12 items-center self-start bg-[#ff9900] px-6 text-[15px] font-semibold text-[#0d0d0b] transition-colors hover:bg-white">
-                Explore the menu
-              </Link>
-            </CartMessage>
+              Explore the menu
+            </Link>
           </div>
         ) : (
-          <form onSubmit={placeOrder} className="mt-10 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-            <div className="space-y-8">
-              <section className="border border-white/15 px-5 md:px-8">
-                <div className="flex items-center justify-between border-b border-white/10 py-5">
-                  <h2 className="font-display text-2xl">Dishes</h2>
-                  <Link href="/menu" className="text-sm text-white/60 transition-colors hover:text-[#ff9900]">Continue ordering</Link>
+          <form onSubmit={placeOrder} className="mt-12 grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_24rem] xl:gap-14">
+            <div className="min-w-0 space-y-8">
+              {/* 1. Dishes */}
+              <section className="rounded-2xl border border-[#F4E6D0]/15 bg-[#331412] px-5 md:px-8">
+                <div className="flex items-center justify-between border-b border-[#F4E6D0]/10 py-5">
+                  <h2 className="flex items-baseline gap-4 font-display text-2xl font-medium">
+                    <span aria-hidden="true" className="text-[#E8A33D]">1</span>
+                    Dishes
+                  </h2>
+                  <Link href="/menu" className="text-sm text-[#F4E6D0]/65 underline-offset-2 transition-colors hover:text-[#E8A33D] hover:underline">
+                    Continue ordering
+                  </Link>
                 </div>
-                <ul className="divide-y divide-white/10">
+                <ul className="divide-y divide-[#F4E6D0]/10">
                   {items.map((item) => (
                     <CartRow
                       key={item.id}
@@ -434,132 +550,164 @@ export default function CartPage() {
                 </ul>
               </section>
 
-              <section className="border border-white/15 p-5 md:p-8">
-                <h2 className="font-display text-2xl">Delivery or pick-up *</h2>
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  {!deliveryOption && (
-                    <p className="text-sm text-[#ff9900] sm:col-span-2">Please select how you want to receive this order.</p>
-                  )}
-                  {(["delivery", "pickup"] as const).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={deliveryOption === option}
-                      onClick={() => setDeliveryOption(option)}
-                      className={`border p-4 text-left transition-colors ${deliveryOption === option ? "border-[#ff9900] bg-[#ff9900]/10" : "border-white/15 hover:border-white/40"}`}
-                    >
-                      <span className="block font-semibold capitalize">{option === "pickup" ? "Pick-up" : "Delivery"}</span>
-                      <span className="mt-1 block text-sm text-white/55">Estimated {option === "pickup" ? "20" : "45"} minutes</span>
-                    </button>
-                  ))}
-                </div>
-
-                <h2 className="mt-8 font-display text-2xl">
-                  Contact and {deliveryOption === "delivery" ? "delivery" : deliveryOption === "pickup" ? "pick-up" : "fulfillment"} details
-                </h2>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  <label className="text-sm text-white/75">Full name *
-                    <input className={fieldClass} autoComplete="name" required maxLength={100} value={details.name} onChange={(event) => updateDetails("name", event.target.value)} />
-                  </label>
-                  <label className="text-sm text-white/75">Email *
-                    <input className={fieldClass} type="email" autoComplete="email" required maxLength={254} value={details.email} onChange={(event) => updateDetails("email", event.target.value)} />
-                  </label>
-                  <label className="text-sm text-white/75">Phone
-                    <input className={fieldClass} type="tel" autoComplete="tel" required maxLength={30} value={details.phone} onChange={(event) => updateDetails("phone", event.target.value)} />
-                  </label>
-                  {deliveryOption === "delivery" && (
-                    <>
-                      <label className="text-sm text-white/75 sm:col-span-2">Delivery address *
-                        <input className={fieldClass} autoComplete="street-address" required maxLength={255} value={details.address} onChange={(event) => updateDetails("address", event.target.value)} />
-                      </label>
-                      <label className="text-sm text-white/75">City *
-                        <input className={fieldClass} autoComplete="address-level2" required maxLength={100} value={details.city} onChange={(event) => updateDetails("city", event.target.value)} />
-                      </label>
-                      <label className="text-sm text-white/75">ZIP code (optional)
-                        <input className={fieldClass} autoComplete="postal-code" maxLength={20} value={details.zipCode} onChange={(event) => updateDetails("zipCode", event.target.value)} />
-                      </label>
-                    </>
-                  )}
-                  <label className="text-sm text-white/75 sm:col-span-2">Order notes (optional)
-                    <textarea className={`${fieldClass} min-h-24 py-3`} maxLength={2000} value={details.notes} onChange={(event) => updateDetails("notes", event.target.value)} />
-                  </label>
-                </div>
-
-                <h2 className="mt-8 font-display text-2xl">Payment method *</h2>
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  {!paymentMethod && (
-                    <p className="text-sm text-[#ff9900] sm:col-span-3">Please select a payment method.</p>
-                  )}
-                  {paymentOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={paymentMethod === option.value}
-                      onClick={() => setPaymentMethod(option.value)}
-                      className={`border p-4 text-left transition-colors ${paymentMethod === option.value ? "border-[#ff9900] bg-[#ff9900]/10" : "border-white/15 hover:border-white/40"}`}
-                    >
-                      <span className="block font-semibold">{option.label}</span>
-                      <span className="mt-2 block text-xs leading-5 text-white/50">{option.detail}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                  <label className="text-sm text-white/75">
-                    Payment reference number *
-                    <input
-                      className={fieldClass}
-                      required
-                      maxLength={100}
-                      autoComplete="off"
-                      value={paymentReferenceNumber}
-                      onChange={(event) => setPaymentReferenceNumber(event.target.value)}
-                    />
-                  </label>
-                  <div className="text-sm text-white/75">
-                    <label htmlFor="payment-receipt">Payment receipt *</label>
-                    <input
-                      ref={receiptInputRef}
-                      id="payment-receipt"
-                      className={fieldClass}
-                      type="file"
-                      accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
-                      required={!receiptFile}
-                      onChange={handleReceiptChange}
-                    />
-                    <span className="mt-1 block text-xs text-white/45">PNG, JPG, or PDF; maximum 5 MB.</span>
-                    {receiptFile && (
-                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#ff9900]">
-                        <span className="truncate">{receiptFile.name}</span>
-                        <button
-                          type="button"
-                          className="ml-2 underline"
-                          onClick={() => {
-                            setReceiptFile(null);
-                            if (receiptInputRef.current) receiptInputRef.current.value = "";
-                          }}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    )}
+              {/* 2 to 4. Fulfillment, details, payment on one cream sheet. */}
+              <div className="divide-y divide-[#240a08]/15 rounded-2xl bg-[#F4E6D0] px-5 text-[#240a08] md:px-8">
+                <fieldset className="min-w-0 py-8 md:py-10">
+                  <legend className="mb-5 p-0">
+                    <SectionHeading n={2}>Delivery or pick-up *</SectionHeading>
+                  </legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(["delivery", "pickup"] as const).map((option) => {
+                      const Icon = option === "pickup" ? Store : Truck;
+                      return (
+                        <label key={option} className="cursor-pointer">
+                          <input
+                            type="radio"
+                            name="delivery_option"
+                            value={option}
+                            checked={deliveryOption === option}
+                            onChange={() => setDeliveryOption(option)}
+                            className="peer sr-only"
+                          />
+                          <span className={choiceCard}>
+                            <Icon className="mt-0.5 h-6 w-6 shrink-0 text-[#8a4f0c]" aria-hidden="true" />
+                            <span>
+                              <span className="block font-display text-xl">{option === "pickup" ? "Pick-up" : "Delivery"}</span>
+                              <span className="mt-1 block text-sm text-[#240a08]/65">
+                                Estimated {option === "pickup" ? "20" : "45"} minutes
+                              </span>
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
                   </div>
-                </div>
-              </section>
+                  {!deliveryOption && (
+                    <p className="mt-3 text-sm text-[#8a4f0c]">Please select how you want to receive this order.</p>
+                  )}
+                </fieldset>
+
+                <section className="py-8 md:py-10">
+                  <h2 className="mb-5">
+                    <SectionHeading n={3}>
+                      Contact and {deliveryOption === "delivery" ? "delivery" : deliveryOption === "pickup" ? "pick-up" : "fulfillment"} details
+                    </SectionHeading>
+                  </h2>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className={labelClass}>Full name *
+                      <input className={fieldClass} autoComplete="name" required maxLength={100} value={details.name} onChange={(event) => updateDetails("name", event.target.value)} />
+                    </label>
+                    <label className={labelClass}>Email *
+                      <input className={fieldClass} type="email" autoComplete="email" required maxLength={254} value={details.email} onChange={(event) => updateDetails("email", event.target.value)} />
+                    </label>
+                    <label className={labelClass}>Phone *
+                      <input className={fieldClass} type="tel" autoComplete="tel" required maxLength={30} value={details.phone} onChange={(event) => updateDetails("phone", event.target.value)} />
+                    </label>
+                    {deliveryOption === "delivery" && (
+                      <>
+                        <label className={`${labelClass} sm:col-span-2`}>Delivery address *
+                          <input className={fieldClass} autoComplete="street-address" required maxLength={255} value={details.address} onChange={(event) => updateDetails("address", event.target.value)} />
+                        </label>
+                        <label className={labelClass}>City *
+                          <input className={fieldClass} autoComplete="address-level2" required maxLength={100} value={details.city} onChange={(event) => updateDetails("city", event.target.value)} />
+                        </label>
+                        <label className={labelClass}>ZIP code (optional)
+                          <input className={fieldClass} autoComplete="postal-code" maxLength={20} value={details.zipCode} onChange={(event) => updateDetails("zipCode", event.target.value)} />
+                        </label>
+                      </>
+                    )}
+                    <label className={`${labelClass} sm:col-span-2`}>Order notes (optional)
+                      <textarea className={`${fieldClass} min-h-24 py-3`} maxLength={2000} value={details.notes} onChange={(event) => updateDetails("notes", event.target.value)} />
+                    </label>
+                  </div>
+                </section>
+
+                <fieldset className="min-w-0 py-8">
+                  <legend className="mt-5">
+                    <SectionHeading n={4}>Payment method *</SectionHeading>
+                  </legend>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    {paymentOptions.map((option) => (
+                      <label key={option.value} className="cursor-pointer">
+                        <input
+                          type="radio"
+                          name="payment_method"
+                          value={option.value}
+                          checked={paymentMethod === option.value}
+                          onChange={() => setPaymentMethod(option.value)}
+                          className="peer sr-only"
+                        />
+                        <span className={choiceCard}>
+                          <span>
+                            <span className="block font-display text-xl">{option.label}</span>
+                            <span className="mt-1.5 block text-xs leading-5 text-[#240a08]/65">{option.detail}</span>
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {!paymentMethod && (
+                    <p className="mt-3 text-sm text-[#8a4f0c]">Please select a payment method.</p>
+                  )}
+
+                  <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                    <label className={labelClass}>
+                      Payment reference number *
+                      <input
+                        className={fieldClass}
+                        required
+                        maxLength={100}
+                        autoComplete="off"
+                        value={paymentReferenceNumber}
+                        onChange={(event) => setPaymentReferenceNumber(event.target.value)}
+                      />
+                    </label>
+                    <div className="min-w-0">
+                      <label htmlFor="payment-receipt" className={labelClass}>Payment receipt *</label>
+                      <input
+                        ref={receiptInputRef}
+                        id="payment-receipt"
+                        className={`${fieldClass} h-auto py-2 text-sm file:mr-4 file:cursor-pointer file:rounded-full file:border-0 file:bg-[#240a08] file:px-4 file:py-2 file:text-sm file:font-medium file:text-[#F4E6D0]`}
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
+                        required={!receiptFile}
+                        onChange={handleReceiptChange}
+                      />
+                      <span className="mt-1.5 block text-xs text-[#240a08]/60">PNG, JPG, or PDF; maximum 5 MB.</span>
+                      {receiptFile && (
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-xs font-medium text-[#8a4f0c]">
+                          <span className="truncate">{receiptFile.name}</span>
+                          <button
+                            type="button"
+                            className="ml-2 underline underline-offset-2 hover:text-[#240a08]"
+                            onClick={() => {
+                              setReceiptFile(null);
+                              if (receiptInputRef.current) receiptInputRef.current.value = "";
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </fieldset>
+              </div>
             </div>
 
-            <CartStub
+            <Receipt
               title="Order summary"
-              className="lg:sticky lg:top-24 lg:self-start"
+              className="mx-auto w-full max-w-2xl xl:mx-0 xl:max-w-none xl:sticky xl:top-24 xl:max-h-[calc(100vh-7rem)] xl:self-start xl:overflow-y-auto"
               action={
-                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#0d0d0b]/95 px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#F4E6D0]/15 bg-[#240a08]/95 px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md xl:static xl:border-0 xl:bg-transparent xl:p-0 xl:shadow-none xl:backdrop-blur-none">
                   <button
                     type="submit"
                     disabled={submitting || quoteLoading || !quote}
-                    className="inline-flex h-12 w-full items-center justify-center gap-2 bg-[#ff9900] text-[15px] font-semibold text-[#0d0d0b] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#E8A33D] text-[15px] font-semibold text-[#240a08] transition-colors hover:bg-[#F4E6D0] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D] xl:bg-[#240a08] xl:text-[#F4E6D0] xl:hover:bg-[#5a1a14] xl:focus-visible:outline-[#8a4f0c]"
                   >
-                    {submitting ? <><LoaderCircle className="h-4 w-4 animate-spin" /> Placing order…</> : `Place order${quote ? ` — ${currency(quote.total_amount)}` : ""}`}
+                    {submitting ? <><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Placing order…</> : `Place order${quote ? ` — ${currency(quote.total_amount)}` : ""}`}
                   </button>
-                  <p className="mt-3 text-center text-xs leading-5 text-white/40">
+                  <p className="mt-3 text-center text-xs leading-5 text-[#F4E6D0]/60 xl:text-[#240a08]/60">
                     Payment remains pending until the restaurant confirms it. Delivery fees are set by staff.
                   </p>
                 </div>
@@ -567,50 +715,68 @@ export default function CartPage() {
             >
               {quoteLoading ? (
                 <div className="space-y-3 py-3" role="status" aria-live="polite">
-                  <div className="h-4 animate-pulse bg-white/10" />
-                  <div className="h-4 w-4/5 animate-pulse bg-white/10" />
-                  <div className="h-4 w-3/5 animate-pulse bg-white/10" />
-                  <p className="text-xs text-white/45">Verifying current menu prices…</p>
+                  <div className="h-4 animate-pulse rounded bg-[#240a08]/10" />
+                  <div className="h-4 w-4/5 animate-pulse rounded bg-[#240a08]/10" />
+                  <div className="h-4 w-3/5 animate-pulse rounded bg-[#240a08]/10" />
+                  <p className="text-xs text-[#240a08]/60">Verifying current menu prices…</p>
                 </div>
               ) : quote ? (
-                <>
+                <dl>
                   {quote.items.map((item) => (
-                    <StubRow key={item.product_id} image={item.image_url || "/placeholder.svg"} label={`${item.quantity} × ${item.name}`} value={currency(item.subtotal)} />
+                    <ReceiptRow
+                      key={item.product_id}
+                      image={item.image_url || "/placeholder.svg"}
+                      label={`${item.quantity} × ${item.name}`}
+                      value={currency(item.subtotal)}
+                    />
                   ))}
-                  <StubRow label="Subtotal" value={currency(quote.subtotal)} />
-                  {quote.discount_amount > 0 && <StubRow label="Discount" value={`−${currency(quote.discount_amount)}`} />}
-                  <StubRow label="VAT (12%)" value={currency(quote.vat_amount)} />
-                  <StubRow label="Service charge (10%)" value={currency(quote.service_charge)} />
-                  <StubRow
-                    label="Delivery fee"
-                    value={deliveryOption === "delivery" ? "Set by staff" : deliveryOption === "pickup" ? currency(quote.delivery_fee) : "Select fulfillment"}
-                  />
-                  <StubRow label="Estimated time" value={`${quote.estimated_delivery_minutes} min`} />
-                  <StubRow label={deliveryOption === "delivery" ? "Current total*" : "Total"} value={currency(quote.total_amount)} large />
-                  {quote.delivery_fee_pending && <p className="pt-2 text-xs leading-5 text-white/45">* Delivery fee is set by staff and may be added before fulfillment. The total will be updated before payment is confirmed.</p>}
-                </>
+                  <div className="mt-3 border-t border-[#240a08]/15 pt-3">
+                    <ReceiptRow label="Subtotal" value={currency(quote.subtotal)} />
+                    {quote.discount_amount > 0 && <ReceiptRow label="Discount" value={`−${currency(quote.discount_amount)}`} />}
+                    <ReceiptRow label="VAT (12%)" value={currency(quote.vat_amount)} />
+                    <ReceiptRow label="Service charge (10%)" value={currency(quote.service_charge)} />
+                    <ReceiptRow
+                      label="Delivery fee"
+                      value={deliveryOption === "delivery" ? "Set by staff" : deliveryOption === "pickup" ? currency(quote.delivery_fee) : "Select fulfillment"}
+                    />
+                    <ReceiptRow label="Estimated time" value={`${quote.estimated_delivery_minutes} min`} />
+                  </div>
+                  <ReceiptRow label={deliveryOption === "delivery" ? "Current total*" : "Total"} value={currency(quote.total_amount)} large />
+                  {quote.delivery_fee_pending && (
+                    <p className="pt-3 text-xs leading-5 text-[#240a08]/65">
+                      * Delivery fee is set by staff and may be added before fulfillment. The total will be updated before payment is confirmed.
+                    </p>
+                  )}
+                </dl>
               ) : (
                 <div className="space-y-3 py-2">
-                  <p className="text-sm leading-6 text-red-200">{quoteError || "Your verified order total is unavailable."}</p>
-                  {quoteError?.startsWith("Sign in") ? (
-                    <Link href="/login?redirect=/cart" className="inline-flex items-center gap-2 text-sm text-[#ff9900] hover:text-white">
+                  {deliveryOption ? (
+                    <p role="alert" className="text-sm leading-6 text-red-800">
+                      {quoteError || "Your verified order total is unavailable."}
+                    </p>
+                  ) : (
+                    <p className="text-sm leading-6 text-[#240a08]/70">
+                      Choose delivery or pick-up and we will verify current prices and show your total here.
+                    </p>
+                  )}
+                  {deliveryOption && (quoteError?.startsWith("Sign in") ? (
+                    <Link href="/login?redirect=/cart" className="inline-flex items-center gap-2 text-sm font-medium text-[#8a4f0c] underline underline-offset-2 hover:text-[#240a08]">
                       Sign in to continue
                     </Link>
                   ) : (
-                    <button type="button" onClick={() => setQuoteAttempt((attempt) => attempt + 1)} className="text-sm text-[#ff9900] hover:text-white">
+                    <button type="button" onClick={() => setQuoteAttempt((attempt) => attempt + 1)} className="text-sm font-medium text-[#8a4f0c] underline underline-offset-2 hover:text-[#240a08]">
                       Retry price check
                     </button>
-                  )}
+                  ))}
                 </div>
               )}
-
-            </CartStub>
+            </Receipt>
           </form>
         )}
 
         {items.length > 0 && (
-          <Link href="/menu" className="mt-8 inline-flex items-center gap-2 text-sm text-white/55 hover:text-[#ff9900]">
-            <ArrowLeft className="h-4 w-4" /> Back to menu
+          <Link href="/menu" className="mt-10 inline-flex items-center gap-2 text-sm text-[#F4E6D0]/65 underline-offset-2 hover:text-[#E8A33D] hover:underline">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to menu
           </Link>
         )}
       </section>

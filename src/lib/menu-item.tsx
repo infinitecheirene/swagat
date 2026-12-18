@@ -1,12 +1,7 @@
 
 import Image from "next/image";
 import { Plus } from "lucide-react";
-import {
-  dishDetails,
-  formatPrice,
-  isVegetarian,
-  type MenuItem,
-} from "./menu-data";
+import { formatPrice, type MenuItem } from "./menu-product";
 
 type Props = {
   item: MenuItem;
@@ -23,12 +18,10 @@ const CROPS = [
   "66% 78%",
 ];
 
-const spiceLevel = (spice?: string) => {
-  const s = spice?.toLowerCase() ?? "";
-
-  if (!s) return 0;
-  if (s.includes("hot")) return 3;
-  return s.includes("medium") ? 2 : 1;
+const spiceLevel = (spice?: MenuItem["spiceLevel"]) => {
+  if (spice === "Spicy") return 3;
+  if (spice === "Medium") return 2;
+  return spice ? 1 : 0;
 };
 
 function DietMark({ veg }: { veg: boolean }) {
@@ -62,9 +55,8 @@ export default function MenuItemRow({
     (item as MenuItem & { image?: string }).image ??
     "/kitchen.png";
 
-  const details = dishDetails[item.name];
-  const level = spiceLevel(details?.spice);
-  const vegetarian = isVegetarian(item.name);
+  const level = item.isSpicy ? spiceLevel(item.spiceLevel) : 0;
+  const vegetarian = Boolean(item.veganOption);
 
   return (
     <li className="relative flex min-h-[8.5rem] flex-1 items-center py-1">

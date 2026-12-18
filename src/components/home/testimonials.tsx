@@ -150,7 +150,7 @@ export default function Testimonials() {
                 <header className="mb-12 grid gap-8 lg:mb-16 lg:grid-cols-[1fr_auto] lg:items-end">
                     <div className="max-w-3xl">
                         <h2 id="guest-testimonials-title" className="font-display text-[clamp(2rem,4vw,3.2rem)] font-light uppercase leading-[0.94] tracking-[0.02em]">
-                            The Swagat
+                            Swagat{" "}
                             <span className="italic text-[#ff9900]">experience</span>
                         </h2>
                         <p className="mt-6 max-w-lg text-sm leading-7 text-white/55 sm:text-base">

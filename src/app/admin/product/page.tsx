@@ -34,13 +34,6 @@ import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -53,7 +46,11 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import { getUserFriendlyErrorMessage } from "@/lib/errors"
 import { ErrorState } from "@/components/ui/error-state"
-import { canonicalDishUrl, slugifyDishName, type SpiceLevel } from "@/lib/menu-data"
+import {
+  canonicalDishUrl,
+  slugifyDishName,
+  type SpiceLevel,
+} from "@/lib/menu-product"
 import { cn } from "@/lib/utils"
 
 interface Product {
@@ -78,21 +75,6 @@ interface Product {
   created_at: string
   updated_at: string
 }
-
-const categories = [
-  "Appetizers",
-  "Seafood Specialties",
-  "Paneer Specialties",
-  "Indian Soup",
-  "Vegetarian Specialties",
-  "Grilled in the Claypot",
-  "Biryani Specialties",
-  "Raita (goes with biryani)",
-  "Rice and Bread",
-  "Chicken Specialties",
-  "Mutton Specialties",
-  "Dessert",
-]
 
 type SortKey = "name" | "category" | "price" | "created_at"
 type SortDir = "asc" | "desc"
@@ -602,7 +584,7 @@ export default function ProductsAdminPage() {
   }, [products])
 
   const categoryOptions = useMemo(
-    () => Array.from(new Set([...categories, ...products.map((p) => p.category).filter(Boolean)])),
+    () => Array.from(new Set([...category, ...products.map((p) => p.category).filter(Boolean)])),
     [products]
   )
 
