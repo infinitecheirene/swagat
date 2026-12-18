@@ -57,7 +57,6 @@ export default function TestimonialCta() {
 
       setSubmitted(true)
       setMessage("")
-      toast.success("Thank you for sharing your experience.")
     } catch (submitError) {
       const friendlyMessage = getUserFriendlyErrorMessage(
         submitError,
@@ -73,7 +72,7 @@ export default function TestimonialCta() {
   return (
     <section
       aria-labelledby="testimonial-cta-title"
-      className="mt-10 overflow-hidden rounded-2xl border border-[#c7ad78]/30 bg-[#1D1B14] shadow-xl"
+      className="mt-10 overflow-hidden rounded-2xl border border-[#c7ad78]/30 bg-[#250604] shadow-xl"
     >
       <div className="grid gap-7 p-5 sm:p-7 lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 lg:p-9">
         <div className="flex flex-col justify-center">

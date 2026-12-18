@@ -52,6 +52,15 @@ type ProductRecord = {
 
 type ListItem = MenuItem;
 
+function VeganLabel() {
+  return (
+    <span className="inline-flex items-center gap-1.5 border border-[#9fbd82]/35 px-2 py-1 text-[11px] font-medium text-[#b8d49f]">
+      <Leaf className="h-3.5 w-3.5" aria-hidden="true" />
+      Vegan option
+    </span>
+  );
+}
+
 function isProductRecord(value: unknown): value is ProductRecord {
   if (!value || typeof value !== "object") return false;
 
@@ -371,11 +380,16 @@ function SwagatFavoriteDish({
         <p className="mt-5 max-w-md text-sm leading-7 text-[#f3e8d6]/65">
           {item.description}
         </p>
-        {item.isSpicy && (
-          <span className="mt-4 inline-flex w-fit items-center gap-1.5 border border-[#ff9900]/35 px-2.5 py-1 text-xs text-[#ffb84d]">
-            <Flame className="h-3.5 w-3.5" />
-            {item.spiceLevel || "Mild"}
-          </span>
+        {(item.isSpicy || item.veganOption) && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {item.isSpicy && (
+              <span className="inline-flex w-fit items-center gap-1.5 border border-[#ff9900]/35 px-2.5 py-1 text-xs text-[#ffb84d]">
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                {item.spiceLevel || "Mild"}
+              </span>
+            )}
+            {item.veganOption && <VeganLabel />}
+          </div>
         )}
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-5 border-t border-white/15 pt-6">
@@ -754,11 +768,8 @@ export default function MenuPage() {
         ) : categories.map((category) => {
           const items = category.items as ListItem[];
 
-          const favorite = items.find((item) => item.isSwagatFavorite);
-
-          const regularItems = favorite
-            ? items.filter((item) => item !== favorite)
-            : items;
+          const favorites = items.filter((item) => item.isSwagatFavorite);
+          const regularItems = items.filter((item) => !item.isSwagatFavorite);
 
           return (
             <section
@@ -784,15 +795,18 @@ export default function MenuPage() {
                 </span>
               </div>
 
-              {/* DYNAMIC SWAGAT FAVORITE */}
-              {favorite && (
-                <div className="mb-12">
-                  <SwagatFavoriteDish
-                    item={favorite}
-                    added={addedName === favorite.name}
-                    onSelect={() => openDish(favorite, category.title)}
-                    onAdd={() => add(favorite)}
-                  />
+              {/* DYNAMIC SWAGAT FAVORITES */}
+              {favorites.length > 0 && (
+                <div className="mb-12 space-y-8">
+                  {favorites.map((favorite) => (
+                    <SwagatFavoriteDish
+                      key={favorite.id ?? favorite.slug ?? favorite.name}
+                      item={favorite}
+                      added={addedName === favorite.name}
+                      onSelect={() => openDish(favorite, category.title)}
+                      onAdd={() => add(favorite)}
+                    />
+                  ))}
                 </div>
               )}
 
@@ -862,10 +876,15 @@ export default function MenuPage() {
                             <span className="mt-2 line-clamp-2 block text-xs leading-6 text-[#efeee6]/60 sm:text-sm">
                               {item.description}
                             </span>
-                            {item.isSpicy && (
-                              <span className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#ffb84d]">
-                                <Flame className="h-3.5 w-3.5" />
-                                {item.spiceLevel || "Mild"}
+                            {(item.isSpicy || item.veganOption) && (
+                              <span className="mt-2 flex flex-wrap items-center gap-2">
+                                {item.isSpicy && (
+                                  <span className="inline-flex items-center gap-1.5 text-xs text-[#ffb84d]">
+                                    <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                                    {item.spiceLevel || "Mild"}
+                                  </span>
+                                )}
+                                {item.veganOption && <VeganLabel />}
                               </span>
                             )}
                           </button>

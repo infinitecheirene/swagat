@@ -61,7 +61,7 @@ export default function Navbar() {
       ]
     : [
         { label: "Reservations", href: "/reservation-history", icon: CalendarDays },
-        { label: "My orders", href: "/orders", icon: ShoppingBag },
+        { label: "My orders", href: "/order-history", icon: ShoppingBag },
         { label: "Profile", href: "/profile", icon: Settings },
       ];
 

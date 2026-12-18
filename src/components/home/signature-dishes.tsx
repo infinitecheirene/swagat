@@ -170,9 +170,9 @@ export default function SignatureDishes() {
       <div className="flex flex-col justify-between gap-6 border-b border-white/10 pb-8 md:flex-row md:items-end">
         <div>
           <h2 className="font-display mt-5 text-[clamp(2rem,4vw,3.2rem)] font-light uppercase leading-none tracking-[0.02em]">
-            Swagat Favorites
+            Swagat <span className="italic text-[#ff9900]">Favorites</span>
           </h2>
-          <p className="mt-3 text-sm text-white/55">
+          <p className="mt-6 max-w-lg text-sm leading-7 text-white/55 sm:text-base">
             Discover our most popular dishes, chosen by Swagat.
           </p>
         </div>

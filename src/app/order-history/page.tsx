@@ -6,7 +6,6 @@ import Link from "next/link"
 import {
   CheckCircle,
   ChefHat,
-  ChevronDown,
   Clock,
   LogIn,
   Package,
@@ -27,6 +26,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { apiClient, fetchApi } from "@/lib/api"
 import type { Order, User as UserData } from "@/types"
 import { toast } from "@/hooks/use-toast"
@@ -76,6 +83,9 @@ const statusStyles: Record<string, { label: string; icon: LucideIcon; className:
 // Statuses an order can be filtered by, in order
 const filterStatuses = ["pending", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"]
 
+// Statuses an order can still be cancelled in
+const cancellableStatuses = ["pending", "confirmed"]
+
 const paymentLabels: Record<string, string> = {
   card: "Card",
   qrph: "QRPh",
@@ -86,11 +96,13 @@ const paymentLabels: Record<string, string> = {
   bpi: "BPI Online",
   maya: "Maya",
 }
-
-/* ============================== helpers ============================== */
-
 const peso = (v: number | string | null | undefined) =>
   `₱${(Number(v) || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+// Cancelled orders are refunded 50% of the total
+const REFUND_RATE = 0.5
+const refundFor = (total: number | string | null | undefined) =>
+  Math.round((Number(total) || 0) * REFUND_RATE * 100) / 100
 
 const has = (v: unknown) => v !== undefined && v !== null && v !== ""
 
@@ -110,9 +122,9 @@ const filterLabel = (value: string) => (value === "all" ? "All" : (statusStyles[
 
 const pageBg = "min-h-screen bg-[#170503] px-4 pb-16 pt-28 text-white sm:pt-32"
 const primaryBtn = "bg-[#ff9900] font-semibold text-[#14130F] hover:bg-[#F2B658]"
+const dangerOutlineBtn = "border-red-400/40 bg-transparent text-red-300 hover:bg-red-500/10 hover:text-red-200"
 const rowCls = "rounded-xl border border-white/10 bg-[#250604]/80 p-4 sm:p-5"
 
-/* ============================== small components ============================== */
 
 function StatusBadge({ status }: { status: string }) {
   const info = statusStyles[status] ?? statusStyles.pending
@@ -139,7 +151,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function OrderDetails({ order, id }: { order: Order; id: string }) {
+function OrderDetails({ order }: { order: Order }) {
   const extras = order as unknown as OrderExtras
   const items = Array.isArray(extras.items) ? extras.items : []
   const isPickup = extras.delivery_option === "pickup"
@@ -154,7 +166,7 @@ function OrderDetails({ order, id }: { order: Order; id: string }) {
     totals.push({ label: "Delivery fee", value: peso(extras.delivery_fee) })
 
   return (
-    <div id={id} className="mt-4 space-y-5 border-t border-white/10 pt-4">
+    <div className="space-y-5">
       {/* Dishes */}
       <div>
         <h4 className="font-display text-lg font-medium text-[#f1e9db]">Dishes</h4>
@@ -242,15 +254,15 @@ function OrderRow({
   order,
   cancelling,
   onCancel,
+  onView,
 }: {
   order: Order
   cancelling: boolean
   onCancel: (o: Order) => void
+  onView: (o: Order) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const cancellable = ["pending", "confirmed"].includes(order.order_status)
+  const cancellable = cancellableStatuses.includes(order.order_status)
   const itemCount = order.items?.length || 0
-  const detailsId = `order-details-${order.id}`
 
   return (
     <li className={rowCls}>
@@ -282,7 +294,7 @@ function OrderRow({
               size="sm"
               onClick={() => onCancel(order)}
               disabled={cancelling}
-              className="border-red-400/40 bg-transparent text-red-300 hover:bg-red-500/10 hover:text-red-200"
+              className={dangerOutlineBtn}
             >
               {cancelling ? "Cancelling…" : "Cancel order"}
             </Button>
@@ -290,18 +302,13 @@ function OrderRow({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            aria-controls={detailsId}
+            onClick={() => onView(order)}
             className="text-white/80 hover:bg-white/10 hover:text-white"
           >
-            {open ? "Hide details" : "View details"}
-            <ChevronDown className={cn("ml-1.5 h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
+            View details
           </Button>
         </div>
       </div>
-
-      {open && <OrderDetails order={order} id={detailsId} />}
     </li>
   )
 }
@@ -330,8 +337,6 @@ function Notice({ title, body, children }: { title: string; body: string; childr
   )
 }
 
-/* ============================== page ============================== */
-
 const Orders = () => {
   const [orders, setOrders] = useState<Order[]>([])
   const [failed, setFailed] = useState(false)
@@ -340,6 +345,7 @@ const Orders = () => {
   const [activeFilter, setActiveFilter] = useState("all")
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null)
   const [orderToCancel, setOrderToCancel] = useState<Order | null>(null)
+  const [orderToView, setOrderToView] = useState<Order | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -391,17 +397,24 @@ const Orders = () => {
 
     try {
       const token = localStorage.getItem("auth_token")
-      const data = await fetchApi<{ success?: boolean; message?: string }>(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/orders/${target.id}/cancel`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        },
-      )
+      const data = await fetchApi<{
+        success?: boolean
+        message?: string
+        refund_amount?: number | string
+      }>(`${process.env.NEXT_PUBLIC_API_URL}/api/orders/${target.id}/cancel`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      })
       if (!data.success) throw new Error(data.message || "The order could not be cancelled.")
 
+      // Prefer the amount the server actually refunded; fall back to 50%
+      const refunded = has(data.refund_amount) ? Number(data.refund_amount) : refundFor(target.total_amount)
+
       setOrders((list) => list.map((o) => (o.id === target.id ? { ...o, order_status: "cancelled" as const } : o)))
-      toast({ title: "Order cancelled", description: `Order #${target.order_number} was cancelled.` })
+      toast({
+        title: "Order cancelled",
+        description: `Order #${target.order_number} was cancelled. ${peso(refunded)} will be refunded.`,
+      })
     } catch (error: unknown) {
       toast({
         title: "Couldn’t cancel order",
@@ -469,27 +482,82 @@ const Orders = () => {
 
   return (
     <div className={pageBg}>
+      {/* Cancel confirmation */}
       <AlertDialog open={!!orderToCancel} onOpenChange={(open) => !open && setOrderToCancel(null)}>
         <AlertDialogContent className="max-w-md border-white/10 bg-[#1D1B14] text-white">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-display text-2xl font-medium text-[#f1e9db]">
               Cancel this order?
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm leading-6 text-white/65">
-              Order <span className="font-semibold text-white">#{orderToCancel?.order_number}</span> will be cancelled.
-              This can’t be undone. You’ll need to place a new order if you change your mind.
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-sm leading-6 text-white/65">
+                <p>
+                  Order <span className="font-semibold text-white">#{orderToCancel?.order_number}</span> will be
+                  cancelled. This can’t be undone.
+                </p>
+                <dl className="space-y-1.5 rounded-lg bg-black/20 p-3">
+                  <div className="flex justify-between">
+                    <dt>Order total</dt>
+                    <dd className="tabular-nums">{peso(orderToCancel?.total_amount)}</dd>
+                  </div>
+                  <div className="flex justify-between border-t border-white/10 pt-1.5 font-semibold text-white">
+                    <dt>Refund (50%)</dt>
+                    <dd className="tabular-nums text-[#E8A33D]">{peso(refundFor(orderToCancel?.total_amount))}</dd>
+                  </div>
+                </dl>
+                <p className="text-xs text-white/50">The remaining 50% is non-refundable.</p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className="gap-2 sm:gap-0">
+          <AlertDialogFooter className="gap-2">
             <AlertDialogCancel className="mt-0 border-white/20 bg-transparent text-white/75 hover:bg-white/5 hover:text-white">
               Keep order
             </AlertDialogCancel>
-            <AlertDialogAction onClick={handleCancelOrder} className={primaryBtn}>
+            <AlertDialogAction onClick={handleCancelOrder} className="bg-red-500 font-semibold text-white hover:bg-red-600">
               Cancel order
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Order details modal */}
+      <Dialog open={!!orderToView} onOpenChange={(open) => !open && setOrderToView(null)}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto border-white/10 bg-[#1D1B14] text-white">
+          {orderToView && (
+            <>
+              <DialogHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
+                  <DialogTitle className="break-all font-display text-2xl font-medium text-[#f1e9db]">
+                    #{orderToView.order_number}
+                  </DialogTitle>
+                  <StatusBadge status={orderToView.order_status} />
+                </div>
+                <DialogDescription className="text-white/60">
+                  Placed {shortDate(orderToView.created_at)}
+                </DialogDescription>
+              </DialogHeader>
+
+              <OrderDetails order={orderToView} />
+
+              {cancellableStatuses.includes(orderToView.order_status) && (
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      const target = orderToView
+                      setOrderToView(null)
+                      setOrderToCancel(target)
+                    }}
+                    className={dangerOutlineBtn}
+                  >
+                    Cancel order
+                  </Button>
+                </DialogFooter>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <div className="mx-auto w-full max-w-4xl">
         <header className="flex flex-col gap-5 border-b border-[#c7ad78]/20 pb-7 sm:flex-row sm:items-end sm:justify-between">
@@ -567,6 +635,7 @@ const Orders = () => {
                   order={order}
                   cancelling={cancellingOrderId === order.id}
                   onCancel={setOrderToCancel}
+                  onView={setOrderToView}
                 />
               ))}
             </ul>

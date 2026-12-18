@@ -120,7 +120,7 @@ export default function AboutPage() {
       >
         <div className="fixed inset-0 -z-10" aria-hidden>
           <Image
-            src="/banner/banner-3.webp"
+            src="/banner/banner-3.jpg"
             alt=""
             fill
             className="object-cover object-center"

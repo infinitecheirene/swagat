@@ -60,8 +60,6 @@ const steps = [
   { label: "Review", title: "Review your reservation", desc: "Check everything before you send the request." },
 ]
 
-/* ============================== helpers ============================== */
-
 // "2026-12-05" must stay Dec 5 in every timezone, so build a local date instead of using new Date(string).
 function parseLocalDate(value: string) {
   const [y, m, d] = value.split("-").map(Number)
@@ -108,8 +106,6 @@ const primaryBtn =
   "inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-6 font-semibold text-[#14130F] transition-colors hover:bg-[#F2B658] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
 const quietBtn =
   "inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-white/20 px-6 font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8A33D]"
-
-/* ============================== small components ============================== */
 
 function Field({
   id,
@@ -236,7 +232,7 @@ function InfoPanel({ summary }: { summary: { date: string; time: string; guests:
   const hasBooking = summary.date || summary.time
   return (
     <aside className="space-y-4 lg:sticky lg:top-28">
-      <div className="rounded-xl border border-white/10 bg-[#1D1B14] p-5 sm:p-6">
+      <div className="rounded-xl border border-white/10 bg-[#250604]/90 p-5 sm:p-6">
         <h2 className="font-display text-lg font-medium text-[#f1e9db]">Opening hours</h2>
         <dl className="mt-4 space-y-4 text-sm">
           <div className="flex gap-3">

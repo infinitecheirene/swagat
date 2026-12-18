@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { Check, Edit, Mail, MapPin, Phone, Plus, Trash2 } from "lucide-react"
+import { Edit, MapPin, Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { AddAddressModal, type AddressFormData } from "@/components/add-address-modal"
@@ -20,6 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import TestimonialCta from "@/components/sections/testimonial-cta"
 
 interface Address {
   id: number
@@ -46,8 +47,72 @@ const MAX_ADDRESSES = 5
 
 const primaryBtn = "bg-[#E8A33D] font-semibold text-[#14130F] hover:bg-[#F2B658]"
 const quietBtn = "text-white/70 hover:bg-white/10 hover:text-white"
+const fieldCls =
+  "h-11 w-full cursor-default rounded-lg border border-white/15 bg-black/25 px-3.5 text-base text-white/90 outline-none read-only:text-white/80 focus-visible:border-[#E8A33D] focus-visible:ring-2 focus-visible:ring-[#E8A33D]/30"
 
-function AddressCard({
+/* ============================== form building blocks ============================== */
+
+// One labelled row of the settings form: description on the left, controls on the right
+function FormSection({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string
+  title: string
+  description: string
+  children: ReactNode
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid gap-6 border-t border-white/10 py-8 first:border-t-0 first:pt-0 lg:grid-cols-[14rem_1fr] lg:gap-10"
+    >
+      <div>
+        <h2 id={id} className="font-display text-xl font-medium text-[#f1e9db]">
+          {title}
+        </h2>
+        <p className="mt-1.5 text-sm leading-6 text-white/55">{description}</p>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  )
+}
+
+function Field({
+  id,
+  label,
+  value,
+  type = "text",
+  placeholder,
+  className,
+}: {
+  id: string
+  label: string
+  value: string
+  type?: string
+  placeholder?: string
+  className?: string
+}) {
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-white/80">
+        {label}
+      </label>
+      <input
+        id={id}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        readOnly
+        className={fieldCls}
+      />
+    </div>
+  )
+}
+
+function AddressOption({
   address,
   busy,
   onSetDefault,
@@ -60,65 +125,55 @@ function AddressCard({
   onEdit: (a: Address) => void
   onDelete: (id: number) => void
 }) {
-  const locality = [address.city, address.state].filter(Boolean).join(", ")
-  const postalCountry = [address.postal_code, address.country].filter(Boolean).join(", ")
+  const inputId = `address-${address.id}`
+  const detail = [address.city, address.state, address.postal_code, address.country].filter(Boolean).join(", ")
 
   return (
     <li
       className={cn(
-        "flex flex-col rounded-xl border bg-[#1D1B14] p-5",
-        address.is_default ? "border-[#E8A33D]/60" : "border-white/10",
+        "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border p-4 transition-colors",
+        address.is_default ? "border-[#E8A33D]/70 bg-[#E8A33D]/[0.06]" : "border-white/12 bg-black/20",
       )}
     >
-      {address.is_default && (
-        <span className="mb-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#E8A33D] px-2.5 py-1 text-xs font-semibold text-[#14130F]">
-          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-          Default address
-        </span>
-      )}
-
-      <address className="not-italic">
-        <p className="break-words font-display text-lg font-medium leading-snug text-[#f1e9db]">{address.street}</p>
-        {locality && <p className="mt-1 text-sm text-white/65">{locality}</p>}
-        {postalCountry && <p className="text-sm text-white/50">{postalCountry}</p>}
-      </address>
-
-      <div className="mt-5 flex flex-wrap items-center gap-1 border-t border-white/10 pt-3">
-        {!address.is_default && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onSetDefault(address.id)}
-            disabled={busy}
-            className="text-[#E8A33D] hover:bg-[#E8A33D]/10 hover:text-[#F2B658]"
-          >
-            Make default
-          </Button>
-        )}
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onEdit(address)}
-            disabled={busy}
-            aria-label={`Edit ${address.street}`}
-            className={quietBtn}
-          >
-            <Edit className="mr-1.5 h-4 w-4" />
-            Edit
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onDelete(address.id)}
-            disabled={busy}
-            aria-label={`Delete ${address.street}`}
-            className="text-red-300 hover:bg-red-500/10 hover:text-red-200"
-          >
-            <Trash2 className="mr-1.5 h-4 w-4" />
-            Delete
-          </Button>
-        </div>
+      <input
+        id={inputId}
+        type="radio"
+        name="default-address"
+        checked={address.is_default}
+        disabled={busy}
+        onChange={() => onSetDefault(address.id)}
+        className="h-4 w-4 shrink-0 cursor-pointer accent-[#E8A33D] disabled:cursor-not-allowed"
+      />
+      <label htmlFor={inputId} className="min-w-0 flex-1 cursor-pointer">
+        <span className="block break-words text-base font-medium text-white">{address.street}</span>
+        {detail && <span className="mt-0.5 block text-sm text-white/55">{detail}</span>}
+        {address.is_default && <span className="mt-1 block text-xs font-medium text-[#E8A33D]">Default address</span>}
+      </label>
+      <div className="ml-auto flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => onEdit(address)}
+          disabled={busy}
+          aria-label={`Edit ${address.street}`}
+          className={quietBtn}
+        >
+          <Edit className="mr-1.5 h-4 w-4" />
+          Edit
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => onDelete(address.id)}
+          disabled={busy}
+          aria-label={`Delete ${address.street}`}
+          className="text-red-300 hover:bg-red-500/10 hover:text-red-200"
+        >
+          <Trash2 className="mr-1.5 h-4 w-4" />
+          Delete
+        </Button>
       </div>
     </li>
   )
@@ -126,17 +181,21 @@ function AddressCard({
 
 function AddressSkeleton() {
   return (
-    <ul className="grid gap-4 sm:grid-cols-2" aria-busy="true" aria-label="Loading addresses">
+    <ul className="space-y-3" aria-busy="true" aria-label="Loading addresses">
       {[0, 1].map((i) => (
-        <li key={i} className="space-y-3 rounded-xl border border-white/10 bg-[#1D1B14] p-5">
-          <div className="h-6 w-3/4 animate-pulse rounded bg-white/[0.06]" />
-          <div className="h-4 w-1/2 animate-pulse rounded bg-white/[0.06]" />
-          <div className="h-4 w-2/5 animate-pulse rounded bg-white/[0.06]" />
+        <li key={i} className="flex items-center gap-4 rounded-lg border border-white/10 bg-black/20 p-4">
+          <div className="h-4 w-4 animate-pulse rounded-full bg-white/[0.08]" />
+          <div className="flex-1 space-y-2">
+            <div className="h-4 w-2/3 animate-pulse rounded bg-white/[0.06]" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+          </div>
         </li>
       ))}
     </ul>
   )
 }
+
+/* ============================== page ============================== */
 
 export default function ProfilePage() {
   const router = useRouter()
@@ -227,9 +286,9 @@ export default function ProfilePage() {
       const data = await fetchApi<{ data?: Address; address?: Address }>(
         editing ? `/api/addresses/${editing}` : "/api/addresses",
         {
-        method: editing ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.token}` },
-        body: JSON.stringify(formData),
+          method: editing ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.token}` },
+          body: JSON.stringify(formData),
         },
       )
       const saved = data?.data ?? data?.address
@@ -310,97 +369,81 @@ export default function ProfilePage() {
           <p className="mt-2 text-sm text-white/60">Your contact details and the addresses we deliver to.</p>
         </header>
 
-        {/* Profile */}
-        <section aria-labelledby="profile-heading" className="mt-8 rounded-xl border border-white/10 bg-[#1D1B14] p-5 sm:p-6">
-          <div className="flex items-center gap-4">
-            <div
-              aria-hidden="true"
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#E8A33D] font-display text-2xl font-medium text-[#14130F]"
-            >
-              {user.name?.trim().charAt(0).toUpperCase() || "S"}
+        <div className="mt-8 rounded-xl border border-white/10 bg-[#250604]/90 p-5 sm:p-8">
+          {/* Contact details */}
+          <FormSection
+            id="contact-heading"
+            title="Contact details"
+            description="We use these to confirm orders and reach you about deliveries."
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field id="profile-name" label="Full name" value={user.name ?? ""} className="sm:col-span-2" />
+              <Field id="profile-email" label="Email address" type="email" value={user.email ?? ""} />
+              <Field id="profile-phone" label="Phone number" type="tel" value={user.phone ?? ""} placeholder="Not provided" />
             </div>
-            <div className="min-w-0">
-              <h2 id="profile-heading" className="truncate font-display text-2xl font-medium text-[#f1e9db]">
-                {user.name}
-              </h2>
-              <p className="text-sm text-white/55">Customer profile</p>
-            </div>
-          </div>
+          </FormSection>
 
-          <dl className="mt-6 grid gap-5 border-t border-white/10 pt-5 sm:grid-cols-2">
-            <div className="min-w-0">
-              <dt className="flex items-center gap-2 text-sm text-white/55">
-                <Mail className="h-4 w-4 text-[#E8A33D]" aria-hidden="true" />
-                Email
-              </dt>
-              <dd className="mt-1 break-all text-base text-white">{user.email}</dd>
-            </div>
-            <div>
-              <dt className="flex items-center gap-2 text-sm text-white/55">
-                <Phone className="h-4 w-4 text-[#E8A33D]" aria-hidden="true" />
-                Phone
-              </dt>
-              <dd className="mt-1 text-base text-white">{user.phone || "Not provided"}</dd>
-            </div>
-          </dl>
-        </section>
-
-        {/* Addresses */}
-        <section aria-labelledby="addresses-heading" className="mt-10">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 id="addresses-heading" className="font-display text-2xl font-medium text-[#f1e9db]">
-                Delivery addresses
-              </h2>
-              <p className="mt-1 text-sm text-white/60">
-                {atLimit
-                  ? `You’ve saved the maximum of ${MAX_ADDRESSES} addresses. Delete one to add another.`
-                  : `${addresses.length} of ${MAX_ADDRESSES} saved. Your default address is used at checkout.`}
-              </p>
-            </div>
-            <Button onClick={openAdd} disabled={atLimit || loading} className={cn("h-11 self-start px-5 sm:self-auto", primaryBtn)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Add address
-            </Button>
-          </div>
-
-          <div className="mt-6">
+          {/* Addresses */}
+          <FormSection
+            id="addresses-heading"
+            title="Delivery addresses"
+            description={
+              atLimit
+                ? `You’ve saved the maximum of ${MAX_ADDRESSES} addresses. Delete one to add another.`
+                : `${addresses.length} of ${MAX_ADDRESSES} saved. The selected address is used at checkout.`
+            }
+          >
             {loading ? (
               <AddressSkeleton />
             ) : loadError ? (
-              <div className="rounded-xl border border-dashed border-white/15 px-6 py-12 text-center">
-                <p className="font-display text-xl font-medium text-[#f1e9db]">We couldn’t load your addresses</p>
+              <div className="rounded-lg border border-dashed border-white/15 px-6 py-10 text-center">
+                <p className="font-display text-lg font-medium text-[#f1e9db]">We couldn’t load your addresses</p>
                 <p className="mt-1 text-sm text-white/60">Check your connection and try again.</p>
-                <Button onClick={() => void fetchAddresses(user.token)} className={cn("mt-5", primaryBtn)}>
+                <Button type="button" onClick={() => void fetchAddresses(user.token)} className={cn("mt-5", primaryBtn)}>
                   Try again
                 </Button>
               </div>
-            ) : sorted.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/15 px-6 py-12 text-center">
-                <MapPin className="mx-auto mb-3 h-8 w-8 text-[#E8A33D]/70" aria-hidden="true" />
-                <p className="font-display text-xl font-medium text-[#f1e9db]">No addresses yet</p>
-                <p className="mt-1 text-sm text-white/60">Add a delivery address to check out faster.</p>
-                <Button onClick={openAdd} className={cn("mt-5", primaryBtn)}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add your first address
-                </Button>
-              </div>
             ) : (
-              <ul className="grid gap-4 sm:grid-cols-2">
-                {sorted.map((address) => (
-                  <AddressCard
-                    key={address.id}
-                    address={address}
-                    busy={busyId === address.id}
-                    onSetDefault={handleSetDefault}
-                    onEdit={openEdit}
-                    onDelete={setAddressToDelete}
-                  />
-                ))}
-              </ul>
+              <>
+                {sorted.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-white/15 px-6 py-10 text-center">
+                    <MapPin className="mx-auto mb-3 h-7 w-7 text-[#E8A33D]/70" aria-hidden="true" />
+                    <p className="font-display text-lg font-medium text-[#f1e9db]">No addresses yet</p>
+                    <p className="mt-1 text-sm text-white/60">Add a delivery address to check out faster.</p>
+                  </div>
+                ) : (
+                  <fieldset>
+                    <legend className="mb-3 text-sm font-medium text-white/80">Default address</legend>
+                    <ul className="space-y-3">
+                      {sorted.map((address) => (
+                        <AddressOption
+                          key={address.id}
+                          address={address}
+                          busy={busyId === address.id}
+                          onSetDefault={handleSetDefault}
+                          onEdit={openEdit}
+                          onDelete={setAddressToDelete}
+                        />
+                      ))}
+                    </ul>
+                  </fieldset>
+                )}
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openAdd}
+                  disabled={atLimit}
+                  className="mt-4 h-11 w-full border-dashed border-white/25 bg-transparent text-white/80 hover:border-[#E8A33D]/60 hover:bg-white/5 hover:text-[#E8A33D]"
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  {sorted.length === 0 ? "Add your first address" : "Add address"}
+                </Button>
+              </>
             )}
-          </div>
-        </section>
+          </FormSection>
+        </div>
+        <TestimonialCta />
       </div>
 
       {/* Add/Edit Address Modal */}

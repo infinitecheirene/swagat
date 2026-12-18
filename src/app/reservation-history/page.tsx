@@ -57,7 +57,6 @@ function formatTime(value: string) {
 
 const sortKey = (r: Reservation) => parseLocalDate(r.date).getTime()
 
-/* ============================== small components ============================== */
 
 function StatusBadge({ status }: { status: ReservationStatus }) {
   const info = statuses.find((s) => s.value === status) ?? statuses[0]
@@ -80,7 +79,7 @@ function ReservationItem({ reservation: r }: { reservation: Reservation }) {
   const dimmed = r.status === "cancelled"
 
   return (
-    <li className="grid grid-cols-[4.25rem_1fr] gap-4 rounded-xl border border-white/10 bg-[#1D1B14] p-4 sm:grid-cols-[5rem_1fr] sm:gap-5 sm:p-5">
+    <li className="grid grid-cols-[4.25rem_1fr] gap-4 rounded-xl border border-white/10 bg-[#250604]/90 p-4 sm:grid-cols-[5rem_1fr] sm:gap-5 sm:p-5">
       {/* Date block */}
       <div
         className={cn(
@@ -147,7 +146,7 @@ function ListSkeleton() {
   return (
     <ul className="space-y-4" aria-busy="true" aria-label="Loading reservations">
       {[0, 1, 2].map((i) => (
-        <li key={i} className="grid grid-cols-[4.25rem_1fr] gap-4 rounded-xl border border-white/10 bg-[#1D1B14] p-4 sm:grid-cols-[5rem_1fr] sm:p-5">
+        <li key={i} className="grid grid-cols-[4.25rem_1fr] gap-4 rounded-xl border border-white/10 bg-[#250604]/90 p-4 sm:grid-cols-[5rem_1fr] sm:p-5">
           <div className="h-24 animate-pulse rounded-lg bg-white/[0.06]" />
           <div className="space-y-3">
             <div className="h-6 w-2/3 animate-pulse rounded bg-white/[0.06]" />

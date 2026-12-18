@@ -1,16 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import {
-  useEffect,
-  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
 import {
-  ArrowUpRight,
+  CheckCircle2,
   Clock3,
   MapPin,
   Phone,
@@ -21,6 +18,15 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { fetchApi } from "@/lib/api";
 import { getUserFriendlyErrorMessage } from "@/lib/errors";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 const ROWS = [
   {
@@ -48,8 +54,10 @@ const ROWS = [
   },
 ];
 
-const MAPS_URL =
-  "https://www.google.com/maps/search/?api=1&query=Swagat+at+Rada+105+Rada+Street+Legazpi+Village+Makati+City";
+const MAPS_EMBED_URL =
+  "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2305.484353774245!2d121.01712763874012!3d14.55633269259574!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3397c9a979cd3e25%3A0xbc2d72537ea5689e!2sSwagat%20at%20Rada!5e1!3m2!1sen!2sph!4v1797390412019!5m2!1sen!2sph";
+
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 const PHONE_DISPLAY = "+63 967 084 9492";
 const PHONE_HREF = "tel:+639670849492";
@@ -152,154 +160,6 @@ function Field({
   );
 }
 
-/* -------------------------------------------------------------------------
-   Success state
-   Rendered inside the same <main>/<section> as the form so it clears the
-   fixed navbar, and focus moves to the heading so screen readers announce it.
-   ------------------------------------------------------------------------- */
-function SuccessView({
-  values,
-  onReset,
-}: {
-  values: Record<Key, string>;
-  onReset: () => void;
-}) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    headingRef.current?.focus();
-    window.scrollTo({ top: 0 });
-  }, []);
-
-  const firstName = values.name.trim().split(" ")[0];
-  const subject =
-    SUBJECTS.find((s) => s.value === values.subject)?.label ?? values.subject;
-
-  const summary = [
-    { label: "Subject", value: subject },
-    { label: "Reply to", value: values.email.trim() },
-    ...(values.phone ? [{ label: "Phone", value: values.phone }] : []),
-  ];
-
-  return (
-    <main className="pt-[100px]">
-      <style>{`
-        @keyframes success-pop { from { transform: scale(.6); opacity: 0 } to { transform: scale(1); opacity: 1 } }
-        @keyframes success-draw { to { stroke-dashoffset: 0 } }
-        .success-pop { transform-box: fill-box; transform-origin: center; animation: success-pop .35s ease-out both }
-        .success-check { stroke-dasharray: 1; stroke-dashoffset: 1; animation: success-draw .45s .25s ease-out forwards }
-        @media (prefers-reduced-motion: reduce) {
-          .success-pop { animation: none }
-          .success-check { animation: none; stroke-dashoffset: 0 }
-        }
-      `}</style>
-
-      <section className="mx-auto max-w-[1500px] px-5 py-14 md:px-10 md:py-20">
-        <div className="grid items-center gap-12 lg:min-h-[60vh] lg:grid-cols-12 lg:gap-16">
-          {/* Confirmation */}
-          <div className="lg:col-span-7">
-            <svg
-              viewBox="0 0 64 64"
-              className="h-16 w-16"
-              role="img"
-              aria-label="Message sent"
-            >
-              <circle
-                className="success-pop"
-                cx="32"
-                cy="32"
-                r="30"
-                fill="#ff9900"
-              />
-              <path
-                className="success-check"
-                d="M20 33l8 8 16-17"
-                fill="none"
-                stroke="#0d0d0b"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                pathLength={1}
-              />
-            </svg>
-
-            <h1
-              ref={headingRef}
-              tabIndex={-1}
-              className="font-display mt-8 text-[clamp(2.75rem,6vw,5.5rem)] font-semibold leading-[0.98] focus:outline-none"
-            >
-              Thank you, {firstName}.
-            </h1>
-
-            <p className="mt-6 max-w-lg text-lg leading-8 text-white/70">
-              Your message is with our team. We’ll reply to{" "}
-              <span className="break-all text-white">{values.email.trim()}</span>
-              .
-            </p>
-            <p className="mt-3 max-w-lg text-base leading-7 text-white/50">
-              Need a table sooner? Call us on{" "}
-              <a
-                href={PHONE_HREF}
-                className="text-[#c7ad78] underline decoration-[#c7ad78]/40 underline-offset-4 transition-colors hover:text-[#ff9900] hover:decoration-[#ff9900]"
-              >
-                {PHONE_DISPLAY}
-              </a>
-              .
-            </p>
-
-            <div className="mt-10 flex flex-wrap gap-3">
-              <Link
-                href="/menu"
-                className="group inline-flex h-12 items-center gap-2 bg-[#ff9900] px-7 text-[15px] font-semibold text-[#0d0d0b] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                Explore the menu
-                <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-              </Link>
-              <button
-                type="button"
-                onClick={onReset}
-                className="h-12 border border-white/25 px-7 text-[15px] transition-colors hover:border-[#ff9900] hover:text-[#ff9900] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9900]"
-              >
-                Send another message
-              </button>
-            </div>
-          </div>
-
-          {/* Copy of what was sent */}
-          <aside
-            aria-label="Summary of your message"
-            className="border border-white/15 lg:col-span-5"
-          >
-            <div className="border-b border-white/15 px-6 py-5">
-              <p className="font-display text-xl text-[#c7ad78]">
-                What you sent
-              </p>
-            </div>
-
-            <dl className="divide-y divide-white/10">
-              {summary.map(({ label, value }) => (
-                <div
-                  key={label}
-                  className="grid grid-cols-[6rem_1fr] gap-4 px-6 py-4 text-sm"
-                >
-                  <dt className="text-white/45">{label}</dt>
-                  <dd className="min-w-0 break-words text-white">{value}</dd>
-                </div>
-              ))}
-              <div className="px-6 py-4 text-sm">
-                <dt className="text-white/45">Message</dt>
-                <dd className="mt-2 line-clamp-6 whitespace-pre-wrap break-words leading-6 text-white/85">
-                  {values.message.trim()}
-                </dd>
-              </div>
-            </dl>
-          </aside>
-        </div>
-      </section>
-    </main>
-  );
-}
-
 export default function ContactPage() {
   const [values, setValues] = useState(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<Key, boolean>>>({});
@@ -340,7 +200,7 @@ export default function ContactPage() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await fetchApi("/api/inquiries", {
+      await fetchApi(`${API_URL}/api/inquiries`, {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -349,9 +209,6 @@ export default function ContactPage() {
         body: JSON.stringify(values),
       });
       setSubmitted(true);
-      toast.success("Message sent", {
-        description: "We received your inquiry and will reply to your email.",
-      });
     } catch (error) {
       const message = getUserFriendlyErrorMessage(
         error,
@@ -371,8 +228,6 @@ export default function ContactPage() {
     setSubmitted(false);
     setSubmitError(null);
   }
-
-  if (submitted) return <SuccessView values={values} onReset={reset} />;
 
   return (
     <main className="pt-[100px]">
@@ -395,16 +250,26 @@ export default function ContactPage() {
                 const body = lines.map((line, i) => (
                   <span
                     key={line}
-                    className={`block ${i === 0 ? "text-[15px] text-white" : "text-sm text-white/55"}`}
+                    className={`block ${i === 0
+                      ? "text-[15px] text-white"
+                      : "text-sm text-white/55"
+                      }`}
                   >
                     {line}
                   </span>
                 ));
+
                 return (
                   <li key={label} className="flex gap-4 p-6">
-                    <Icon className="mt-1 h-4 w-4 shrink-0 text-[#ff9900]" />
-                    <div>
-                      <p className="font-display text-lg text-[#c7ad78]">{label}</p>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <Icon className="h-4 w-4 shrink-0 text-[#ff9900]" />
+                        <p className="font-display text-lg text-[#c7ad78]">
+                          {label}
+                        </p>
+                      </div>
+
                       <div className="mt-1.5 space-y-0.5">
                         {href ? (
                           <a
@@ -417,21 +282,28 @@ export default function ContactPage() {
                           body
                         )}
                       </div>
+
+                      {/* Google Maps - Address only */}
+                      {label === "Address" && (
+                        <div className="mt-3 overflow-hidden border border-white/15">
+                          <iframe
+                            src={MAPS_EMBED_URL}
+                            width="100%"
+                            height="220"
+                            style={{ border: 0 }}
+                            allowFullScreen
+                            loading="lazy"
+                            referrerPolicy="strict-origin-when-cross-origin"
+                            title="Swagat at Rada Google Maps Location"
+                            className="block"
+                          />
+                        </div>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ul>
-
-            <a
-              href={MAPS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-auto flex h-14 items-center justify-between border-t border-white/15 px-6 text-[15px] transition-colors hover:text-[#ff9900] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff9900]"
-            >
-              Get directions
-              <ArrowUpRight className="h-4 w-4 text-[#ff9900]" />
-            </a>
           </div>
 
           {/* CONTACT FORM */}
@@ -557,6 +429,54 @@ export default function ContactPage() {
           </form>
         </div>
       </section>
+
+      <Dialog
+        open={submitted}
+        onOpenChange={(open) => {
+          if (!open) reset();
+        }}
+      >
+        <DialogContent className="w-[calc(100vw-2rem)] border-white/15 bg-[#15130f] text-white sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex flex-col items-center gap-3 text-center font-display text-2xl font-semibold">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#ff9900]/15">
+                <CheckCircle2
+                  className="h-7 w-7 text-[#ff9900]"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <span>
+                Thank you, {values.name.trim().split(/\s+/)[0] || "there"}.
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-6 text-white/65">
+              Your message has been received. Our team will be in touch using
+              the contact details you provided.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-sm text-white/55">
+            Need a table sooner? Call{" "}
+            <a
+              href={PHONE_HREF}
+              className="text-[#c7ad78] underline underline-offset-4 hover:text-[#ff9900]"
+            >
+              {PHONE_DISPLAY}
+            </a>
+            .
+          </p>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={reset}
+              className="w-full bg-[#ff9900] font-semibold text-[#0d0d0b] hover:bg-white"
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
